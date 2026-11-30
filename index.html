@@ -24,6 +24,24 @@
 #userchip button{border:1px solid #b9c2b6;background:#fff;border-radius:12px;padding:2px 10px;cursor:pointer;font:inherit}
 body.ro .slot{pointer-events:none}body.ro #settingsBtn,body.ro #migBtn,body.ro .evadd,body.ro #saveBtn,body.ro #evSave,body.ro #delBtn,body.ro #evDel{display:none!important}
 body.fsmode #userchip{display:none}
+@media (max-width:700px){
+ body{padding:6px 6px 70px!important;font-size:15px}
+ .top{margin-bottom:6px!important;gap:6px!important}.top>div:first-child,.stats,.note,.legend{display:none!important}
+ .toolbar{gap:6px!important}.toolbar .btn,.toolbar .seg button{min-height:40px;padding:6px 10px}
+ #prev,#next,#weeklabel,.seg[aria-label="Affichage"],#vWeek,#gCoach,#gInfra,#exportBtn,#settingsBtn,#migBtn,#fsBtn,.seg[aria-label="Colonnes"],#coachSel{display:none!important}
+ .weeklabel{width:auto!important;font-size:18px!important;flex:1 1 auto}
+ #daySel{display:none!important}
+ :root{--col:96px!important;--timecol:48px!important;--row:44px!important}
+ .sheetwrap{max-height:calc(100vh - 120px)!important}
+ .dlbl{width:130px!important}.dayh{font-size:18px!important}.dnav{width:40px!important;height:34px!important;margin:0 4px!important}.fsb{display:none}
+ .times div{font-size:12px!important;padding:0 4px!important}
+ .course{font-size:12px!important;padding:2px 4px!important}.course .n{font-size:12px!important}.course .t{font-size:11px!important}
+ .backdrop{padding:0!important}.panel{width:100%!important;max-width:100%!important;min-height:100vh;border-radius:0!important;padding:14px!important}
+ input,select,textarea{font-size:16px!important}
+ #mobAll{display:inline-flex!important}
+}
+#mobAll{display:none}
+
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -33,6 +51,8 @@ firebase.initializeApp({apiKey:"AIzaSyCnsk_zIXaBSuQRXXbQfSScywXmGGkc5PM",authDom
 window.fbAuth=firebase.auth();
 window.fbDB=firebase.firestore();
 try{fbDB.settings({ignoreUndefinedProperties:true,merge:true})}catch(e){}
+window.MOBILE=matchMedia("(max-width:700px)").matches;window.ALLINF=false;
+if("serviceWorker" in navigator)addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 window.__dbReady=new Promise(r=>{window.__resolveDB=r});
 window.localDL={save:async function(o){const a=document.createElement("a");a.href=URL.createObjectURL(o.data);a.download=o.filename;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},2000)}};
 </script>
@@ -243,6 +263,7 @@ body.fsmode{padding:6px 8px}body.fsmode .top>div:first-child,body.fsmode .stats,
     <div class="weeklabel" id="weeklabel"></div>
     <button class="btn ghost" id="next" aria-label="Semaine suivante">▶</button>
     <button class="btn" id="todayBtn">Aujourd'hui</button>
+    <button class="btn" id="mobAll" type="button">Tous les lieux</button>
     <div class="seg" role="group" aria-label="Affichage">
       <button id="vWeek" aria-pressed="false">Semaine</button>
       <button id="vDay" aria-pressed="true">Jour</button>
@@ -459,7 +480,9 @@ function courseLabel(c){
 let group="infra", coachFilter="";
 const NOCOACH="__none";
 function columns(days){
-  if(group==="infra")return S.infras.map(i=>({id:i.id,name:i.name}));
+  if(group==="infra"){let L=S.infras.map(i=>({id:i.id,name:i.name}));
+    if(window.MOBILE&&!window.ALLINF){const used=new Set();days.forEach(d=>{const dstr=ds(addDays(week,d));coursesOn(dstr,d).forEach(c=>used.add(c.infra));evSlotsOn(dstr).forEach(s=>used.add(s.infra))});const f=L.filter(i=>used.has(i.id));L=f.length?f:L.slice(0,2)}
+    return L}
   if(coachFilter)return [{id:coachFilter,name:coachFilter===NOCOACH?"Sans moniteur":coachFilter}];
   const used=new Set();
   days.forEach(d=>{const dstr=ds(addDays(week,d));coursesOn(dstr,d).forEach(c=>used.add(c.coach||NOCOACH))});
@@ -1043,12 +1066,13 @@ sheetEl.addEventListener("click",e=>{
   openNew(dstr,wd,inf,slot,id===NOCOACH?"":id);
 });
 sheetEl.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.classList.contains("slot")){e.preventDefault();e.target.click()}});
-modal.addEventListener("click",e=>{if(e.target===modal)close()});
+let downOnBackdrop=false;modal.addEventListener("mousedown",e=>{downOnBackdrop=e.target===modal});modal.addEventListener("click",e=>{if(e.target===modal&&downOnBackdrop&&!modal.querySelector("#cform,#evT"))close()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.hidden)close()});
 const step=n=>{if(view==="day"){let i=dayIdx+n;if(i<0){week=addDays(week,-7);i=6}else if(i>6){week=addDays(week,7);i=0}dayIdx=i}else week=addDays(week,7*n);render()};
 const scrollToday=()=>{const td=document.querySelector(".dayh.today");if(td&&view==="week")document.getElementById("wrap").scrollLeft=Math.max(0,td.offsetLeft-66)};
 document.getElementById("prev").onclick=()=>step(-1);
 document.getElementById("next").onclick=()=>step(1);
+document.getElementById("mobAll").onclick=e=>{window.ALLINF=!window.ALLINF;e.currentTarget.textContent=window.ALLINF?"Lieux occupés":"Tous les lieux";render()};
 document.getElementById("todayBtn").onclick=()=>{week=monday(new Date());dayIdx=(new Date().getDay()+6)%7;render();scrollToday()};
 const setView=v=>{view=v;document.getElementById("vWeek").setAttribute("aria-pressed",v==="week");document.getElementById("vDay").setAttribute("aria-pressed",v==="day");render()};
 document.getElementById("vWeek").onclick=()=>setView("week");
