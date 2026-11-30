@@ -269,6 +269,10 @@ body.fsmode{padding:6px 8px}body.fsmode .top>div:first-child,body.fsmode .stats,
       <button id="vWeek" aria-pressed="false">Semaine</button>
       <button id="vDay" aria-pressed="true">Jour</button>
     </div>
+    <div class="seg" role="group" aria-label="Événements">
+      <button id="vMonth" aria-pressed="false" title="Événements du mois">Mois</button>
+      <button id="vYear" aria-pressed="false" title="Événements de l'année">Année</button>
+    </div>
     <select id="daySel" aria-label="Jour affiché" hidden=""></select>
     <div class="seg" role="group" aria-label="Colonnes">
       <button id="gInfra" aria-pressed="true">Par lieu</button>
@@ -284,6 +288,7 @@ body.fsmode{padding:6px 8px}body.fsmode .top>div:first-child,body.fsmode .stats,
   </div>
 </div>
 
+<div id="evcal" hidden></div>
 <div class="evbar" id="evbar"></div>
 <div class="stats" id="stats"></div>
 <div class="sheetwrap" id="wrap"><div class="sheet" id="sheet"></div></div>
@@ -496,7 +501,7 @@ function columns(days){
 }
 const inCol=(c,col)=>group==="infra"?c.infra===col.id:(c.coach||NOCOACH)===col.id;
 const FSON=()=>!!(document.fullscreenElement||document.webkitFullscreenElement||document.body.classList.contains("fsmode"));
-function render(){
+function render(){if(calMode)renderCal();
   const days=view==="week"?[0,1,2,3,4,5,6]:[dayIdx];
   const end=addDays(week,6);
   const cd=addDays(week,dayIdx);
@@ -954,6 +959,65 @@ function openExport(msg){
 }
 
 let EV=[];
+let calMode=null,calRef=new Date();
+(function(){const st=document.createElement("style");st.textContent=`
+body.calmode #wrap,body.calmode #stats,body.calmode #evbar,body.calmode .legend,body.calmode #prev,body.calmode #next,body.calmode #weeklabel,body.calmode #todayBtn,body.calmode #daySel,body.calmode .seg[aria-label="Colonnes"],body.calmode #coachSel,body.calmode #fsBtn,body.calmode #mobAll{display:none!important}.mlist{display:none}
+#evcal{font-family:var(--f-body);color:var(--fg)}
+.cnav{display:flex;align-items:center;gap:8px;margin:6px 0 10px}.cnav h2{font:600 26px var(--f-display);margin:0 8px;min-width:200px;text-align:center}
+.mgrid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-top:1px solid var(--line-strong);border-left:1px solid var(--line-strong);background:var(--surface)}
+.mgrid .dh{padding:6px;font:600 13px var(--f-body);color:var(--muted);text-transform:uppercase;letter-spacing:.05em;background:var(--head);border-right:1px solid var(--line-strong);border-bottom:1px solid var(--line-strong)}
+.mcell{min-height:110px;padding:4px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}
+.mcell:hover{background:var(--accent-soft)}.mcell.out{background:var(--bg);color:var(--muted)}.mcell.today{background:var(--today)}
+.mcell .dn{font:600 14px var(--f-body);align-self:flex-start;border:0;background:none;color:inherit;padding:0 4px;border-radius:4px;cursor:pointer}.mcell .dn:hover{background:var(--line)}
+.evc{display:block;width:100%;text-align:left;border:0;border-left:4px solid var(--ec);background:color-mix(in srgb,var(--ec) 16%,var(--surface));color:var(--fg);font:500 12px var(--f-body);padding:2px 5px;border-radius:3px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evc small{color:var(--muted);font-weight:400}
+.ygrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px}
+.ymon{background:var(--surface);border:1px solid var(--line-strong);border-radius:8px;padding:8px 10px}
+.ymon h3{font:600 20px var(--f-display);margin:0 0 4px;cursor:pointer}.ymon h3:hover{color:var(--accent)}
+.ymini{display:grid;grid-template-columns:repeat(7,1fr);gap:1px;font-size:11px;text-align:center;margin-bottom:6px}
+.ymini span{padding:2px 0;border-radius:3px}.ymini .h{color:var(--muted);font-weight:600}.ymini .e{background:var(--accent);color:var(--accent-fg);font-weight:600}.ymini .t{outline:2px solid var(--danger)}
+.ylist{display:flex;flex-direction:column;gap:3px}.ylist .none{color:var(--muted);font-size:12px}
+.ylist .evc{white-space:normal}
+@media (max-width:700px){.cnav{flex-wrap:wrap}.cnav h2{order:-1;flex:1 1 100%;text-align:left;margin:0}.mlist{display:flex;flex-direction:column;gap:4px;margin-top:10px}.mlist .evc{white-space:normal;font-size:13px;padding:4px 6px}.mcell{min-height:64px;padding:2px}.evc{font-size:10px;padding:1px 3px}.evc small{display:none}.cnav h2{font-size:20px;min-width:0}}
+`;document.head.appendChild(st)})();
+const EVPAL=["#2f5d46","#3b5f8f","#9a6514","#7a3f6e","#1f6f6a","#a8342a","#6b4fa0","#55605a"];
+const evColor=e=>{let h=0;for(const ch of String(e.title||"").split(" · ")[0].split(" ").slice(0,2).join(" "))h=(h*31+ch.charCodeAt(0))|0;return EVPAL[Math.abs(h)%EVPAL.length]};
+const evOnDay=dstr=>EV.filter(e=>e.from&&e.from<=dstr&&(e.to||e.from)>=dstr).sort((a,b)=>a.from.localeCompare(b.from)||String(a.title).localeCompare(String(b.title)));
+const MOISC=["Janvier","Février","Mars","Avril","Mai","Juin","Juillet","Août","Septembre","Octobre","Novembre","Décembre"];
+function setCal(m){calMode=m;document.body.classList.toggle("calmode",!!m);document.getElementById("evcal").hidden=!m;
+  document.getElementById("vMonth").setAttribute("aria-pressed",m==="month");document.getElementById("vYear").setAttribute("aria-pressed",m==="year");
+  if(m){document.getElementById("vWeek").setAttribute("aria-pressed","false");document.getElementById("vDay").setAttribute("aria-pressed","false");renderCal()}
+  else{document.getElementById("vWeek").setAttribute("aria-pressed",view==="week");document.getElementById("vDay").setAttribute("aria-pressed",view==="day")}}
+function goDay(dstr){const d=parse(dstr);week=monday(d);dayIdx=(d.getDay()+6)%7;setCal(null);view="day";setView("day");scrollToday&&scrollToday()}
+function evChip(e,dstr){const multi=e.to&&e.to!==e.from;const span=multi?` <small>${fmtD(e.from)}–${fmtD(e.to)}</small>`:"";return `<button type="button" class="evc" style="--ec:${evColor(e)}" data-ev="${esc(e.id)}" title="${esc((e.title||"Événement")+(e.place?" · "+e.place:""))}">${esc(e.title||"Événement")}${span}</button>`}
+function renderCal(){const box=document.getElementById("evcal");if(!box||!calMode)return;const today=ds(new Date());
+  const nav=lbl=>`<div class="cnav"><button class="btn ghost" id="cPrev" aria-label="Précédent">◀</button><h2>${lbl}</h2><button class="btn ghost" id="cNext" aria-label="Suivant">▶</button><button class="btn" id="cToday">Aujourd'hui</button><button class="btn" id="cAdd">+ Événement</button><button class="btn" id="cBack" title="Revenir au planning des cours">Planning</button></div>`;
+  let h="";
+  if(calMode==="month"){const y=calRef.getFullYear(),m=calRef.getMonth();const first=new Date(y,m,1);let d=monday(first);const last=new Date(y,m+1,0);
+    h=nav(MOISC[m]+" "+y)+`<div class="mgrid">`+DAYS.map(x=>`<div class="dh">${x.slice(0,3)}</div>`).join("");
+    while(d<=last||(d.getDay()+6)%7!==0){const dstr=ds(d);const out=d.getMonth()!==m;
+      h+=`<div class="mcell${out?" out":""}${dstr===today?" today":""}" data-d="${dstr}"><button type="button" class="dn" data-go="${dstr}" title="Ouvrir cette journée">${d.getDate()}</button>${evOnDay(dstr).map(e=>evChip(e,dstr)).join("")}</div>`;
+      d=addDays(d,1);if(d>last&&(d.getDay()+6)%7===0)break}
+    h+=`</div>`;const a0=ds(first),b0=ds(last);const ml=EV.filter(e=>e.from&&e.from<=b0&&(e.to||e.from)>=a0).sort((p,q)=>p.from.localeCompare(q.from));
+    h+=`<div class="mlist">${ml.map(e=>{const multi=e.to&&e.to!==e.from;return `<button type="button" class="evc" style="--ec:${evColor(e)}" data-ev="${esc(e.id)}"><b>${fmtD(e.from)}${multi?"–"+fmtD(e.to):""}</b> ${esc(e.title||"Événement")}</button>`}).join("")}</div>`}
+  else{const y=calRef.getFullYear();h=nav("Année "+y)+`<div class="ygrid">`;
+    for(let m=0;m<12;m++){const a=ds(new Date(y,m,1)),b=ds(new Date(y,m+1,0));
+      const list=EV.filter(e=>e.from&&e.from<=b&&(e.to||e.from)>=a).sort((p,q)=>p.from.localeCompare(q.from));
+      let mini=DAYS.map(x=>`<span class="h">${x[0]}</span>`).join("");const f=new Date(y,m,1);for(let k=0;k<(f.getDay()+6)%7;k++)mini+="<span></span>";
+      for(let dd=1;dd<=new Date(y,m+1,0).getDate();dd++){const dstr=ds(new Date(y,m,dd));const has=list.some(e=>e.from<=dstr&&(e.to||e.from)>=dstr);mini+=`<span class="${has?"e":""}${dstr===today?" t":""}">${dd}</span>`}
+      h+=`<div class="ymon"><h3 data-m="${m}" title="Voir le mois">${MOISC[m]}</h3><div class="ymini">${mini}</div><div class="ylist">${list.map(e=>{const multi=e.to&&e.to!==e.from;return `<button type="button" class="evc" style="--ec:${evColor(e)}" data-ev="${esc(e.id)}"><b>${fmtD(e.from)}${multi?"–"+fmtD(e.to):""}</b> ${esc(e.title||"Événement")}</button>`}).join("")||`<span class="none">Aucun événement</span>`}</div></div>`}
+    h+=`</div>`}
+  box.innerHTML=h;
+  const g=id=>document.getElementById(id);
+  g("cPrev").onclick=()=>{calRef=calMode==="month"?new Date(calRef.getFullYear(),calRef.getMonth()-1,1):new Date(calRef.getFullYear()-1,0,1);renderCal()};
+  g("cNext").onclick=()=>{calRef=calMode==="month"?new Date(calRef.getFullYear(),calRef.getMonth()+1,1):new Date(calRef.getFullYear()+1,0,1);renderCal()};
+  g("cBack").onclick=()=>{setCal(null);render()};
+  g("cToday").onclick=()=>{calRef=new Date();renderCal()};
+  g("cAdd").onclick=()=>{if(document.body.classList.contains("ro"))return;evDay=calMode==="month"?ds(new Date(calRef.getFullYear(),calRef.getMonth(),1)):null;openEvent(null)};
+  box.querySelectorAll("[data-ev]").forEach(b=>b.onclick=ev=>{ev.stopPropagation();const e=EV.find(x=>String(x.id)===b.dataset.ev);if(e)openEvent(e)});
+  box.querySelectorAll("[data-go]").forEach(b=>b.onclick=ev=>{ev.stopPropagation();goDay(b.dataset.go)});
+  box.querySelectorAll(".mcell").forEach(c=>c.onclick=()=>{if(document.body.classList.contains("ro"))return;evDay=c.dataset.d;openEvent(null)});
+  box.querySelectorAll("[data-m]").forEach(t=>t.onclick=()=>{calRef=new Date(calRef.getFullYear(),+t.dataset.m,1);setCal("month")})}
 let HMAP=[];
 const normT=s=>String(s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^a-z\s-]/g," ").split(/[\s-]+/).filter(Boolean);
 function autoHorse(name){const t=new Set(normT(name));if(t.size<2)return "";const hits=HMAP.filter(m=>m.t.length>=2&&m.t.every(x=>t.has(x)));if(!hits.length)return "";if(hits.some(h=>h.type==="P"))return PRIVE;const hs=[...new Set(hits.flatMap(h=>h.horses))];return hs.length===1?hs[0]:""}
@@ -1103,8 +1167,10 @@ document.getElementById("next").onclick=()=>step(1);
 {const ci=document.getElementById("calInp");document.getElementById("calBtn").onclick=()=>{ci.value=ds(addDays(week,view==="day"?dayIdx:0));try{ci.showPicker()}catch(x){ci.style.pointerEvents="auto";ci.focus();ci.click();ci.style.pointerEvents="none"}};ci.onchange=()=>{if(!ci.value)return;const d=parse(ci.value);week=monday(d);dayIdx=(d.getDay()+6)%7;render();scrollToday();toast(DAYS[dayIdx]+" "+pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear())}}
 document.getElementById("mobAll").onclick=e=>{window.ALLINF=!window.ALLINF;e.currentTarget.textContent=window.ALLINF?"Lieux occupés":"Tous les lieux";render()};
 document.getElementById("todayBtn").onclick=()=>{week=monday(new Date());dayIdx=(new Date().getDay()+6)%7;render();scrollToday()};
-const setView=v=>{view=v;document.getElementById("vWeek").setAttribute("aria-pressed",v==="week");document.getElementById("vDay").setAttribute("aria-pressed",v==="day");render()};
+const setView=v=>{if(calMode)setCal(null);view=v;document.getElementById("vWeek").setAttribute("aria-pressed",v==="week");document.getElementById("vDay").setAttribute("aria-pressed",v==="day");render()};
 document.getElementById("vWeek").onclick=()=>setView("week");
+document.getElementById("vMonth").onclick=()=>setCal("month");
+document.getElementById("vYear").onclick=()=>setCal("year");
 document.getElementById("vDay").onclick=()=>setView("day");
 const setGroup=g=>{group=g;document.getElementById("gInfra").setAttribute("aria-pressed",g==="infra");document.getElementById("gCoach").setAttribute("aria-pressed",g==="coach");render()};
 document.getElementById("gInfra").onclick=()=>setGroup("infra");
