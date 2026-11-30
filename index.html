@@ -856,9 +856,11 @@ async function buildDayWorkbook(dstr,wd){
   ws.pageSetup.printArea=`A1:F${Math.max(3,r-1)}`;
   return {buf:await wb.xlsx.writeBuffer(),name:`${pad(date.getDate())}.${pad(date.getMonth()+1)}.${String(date.getFullYear()).slice(2)}.xlsx`};
 }
-let xSel=null;
+let xSel=null,xHL=null;
+const HCAN={};[...PONEYS,...CHEVAUX].forEach(h=>HCAN[normName(h)]=h);Object.assign(HCAN,{"deca":"Décaféiné","decafeine":"Décaféiné","decafeiné":"Décaféiné","hawai":"Hawaï","ermes":"Hermès","joli coeur":"Joli Cœur","joli-coeur":"Joli Cœur"});
+const canonHorse=v=>{const t=String(v||"").trim();return t?(HCAN[normName(t)]||t):""};
 function xStyle(){if(document.getElementById("xstyle"))return;const s=document.createElement("style");s.id="xstyle";
-  s.textContent=`.xsheet{background:#fff;padding:8px;border-radius:4px}.xtab{border-collapse:collapse;width:100%;font:15px "Aptos Narrow","Arial Narrow",Arial,sans-serif;color:#000;background:#fff}.xtab th,.xtab td{border-left:1px solid #000;border-right:1px solid #000;border-top:1px dashed #666;border-bottom:1px dashed #666;padding:3px 6px;text-align:left;vertical-align:middle;height:26px}.xtab tr.first td{border-top:2px solid #000}.xtab tr.last td,.xtab td[rowspan]{border-bottom:2px solid #000}.xtab th{background:#fff;font-weight:700;border:1px solid #000}.xtab .xtitle{font-size:24px;text-align:center;padding:6px}.xtab tr.xhd th{border-bottom:2px solid #000}.xtab .xc{text-align:center}.xtab td.xt{white-space:nowrap}.xtab small{font-size:12px}.xtab .xh{width:100%;min-width:130px;border:1px solid rgba(0,0,0,.25);background:rgba(255,255,255,.75);color:#000;border-radius:3px;padding:3px 5px;font:inherit}.xtab .xh.empty{background:#fff3b0}.xtab .xh.dup{border-color:#a8342a;background:#f8d7d3}.xtab .xcx{float:right;margin-left:6px;font:12px var(--f-body);border:1px solid rgba(0,0,0,.3);background:#fff;color:#a8342a;border-radius:3px;padding:1px 6px;cursor:pointer}`;
+  s.textContent=`.xwrap{display:flex;gap:12px;align-items:flex-start;margin-top:10px}.xwrap>.xsheet{flex:1;min-width:0;margin-top:0!important}.xrec{width:215px;flex:none;max-height:62vh;overflow:auto;background:#fff;color:#000;border-radius:4px;padding:8px 10px;font:13px system-ui,sans-serif}.xrh{font-weight:700;margin-bottom:2px}.xrs{color:#666;font-size:12px;margin:8px 0 2px}.xrr{display:flex;justify-content:space-between;width:100%;border:0;background:none;font:inherit;padding:2px 4px;border-radius:4px;cursor:pointer;text-align:left}.xrr:hover{background:#f1f1f1}.xrr.on{background:#dbeafe}.xrr.g{color:#15803d}.xrr.o{color:#b45309;font-weight:600}.xrr.r{color:#b91c1c;font-weight:700}.xrz{color:#555;font-size:12px}.xrl{border-top:1px solid #ddd;margin-top:8px;padding-top:6px;color:#666;font-size:11px}.xtab td.xhl{box-shadow:inset 0 0 0 3px #2563eb}@media (max-width:700px){.xwrap{flex-direction:column-reverse}.xrec{width:auto;max-height:none}}.xsheet{background:#fff;padding:8px;border-radius:4px}.xtab{border-collapse:collapse;width:100%;font:15px "Aptos Narrow","Arial Narrow",Arial,sans-serif;color:#000;background:#fff}.xtab th,.xtab td{border-left:1px solid #000;border-right:1px solid #000;border-top:1px dashed #666;border-bottom:1px dashed #666;padding:3px 6px;text-align:left;vertical-align:middle;height:26px}.xtab tr.first td{border-top:2px solid #000}.xtab tr.last td,.xtab td[rowspan]{border-bottom:2px solid #000}.xtab th{background:#fff;font-weight:700;border:1px solid #000}.xtab .xtitle{font-size:24px;text-align:center;padding:6px}.xtab tr.xhd th{border-bottom:2px solid #000}.xtab .xc{text-align:center}.xtab td.xt{white-space:nowrap}.xtab small{font-size:12px}.xtab .xh{width:100%;min-width:130px;border:1px solid rgba(0,0,0,.25);background:rgba(255,255,255,.75);color:#000;border-radius:3px;padding:3px 5px;font:inherit}.xtab .xh.empty{background:#fff3b0}.xtab .xh.dup{border-color:#a8342a;background:#f8d7d3}.xtab .xcx{float:right;margin-left:6px;font:12px var(--f-body);border:1px solid rgba(0,0,0,.3);background:#fff;color:#a8342a;border-radius:3px;padding:1px 6px;cursor:pointer}`;
   document.head.appendChild(s)}
 function openExport(msg){
   xStyle();
@@ -887,17 +889,25 @@ function openExport(msg){
     <h2 id="xTitle">Liste de l'écurie</h2>
     <p class="ctx">Aperçu de la liste. Complétez les chevaux directement dans le tableau (Entrée = cavalier suivant) : chaque cheval est enregistré dans le planning. Case jaune = cheval manquant ; case rouge = cheval déjà pris à la même heure.</p>
     <div class="field"><label for="xDay">Journée</label><select id="xDay">${DAYS.map((d,i)=>{const dt=addDays(week,i);return `<option value="${i}"${i===cur?" selected":""}>${d} ${pad(dt.getDate())}.${pad(dt.getMonth()+1)}.${dt.getFullYear()}</option>`}).join("")}</select></div>
-    <div class="xsheet" style="overflow:auto;max-height:62vh;margin-top:10px"><table class="xtab"><thead><tr><th colspan="6" class="xtitle">${esc(titleX)}</th></tr><tr class="xhd"><th>Heure</th><th>Cavalier/ère</th><th>Cheval</th><th class="xc">Activité</th><th class="xc">Lieu</th><th class="xc">Ecuyer/ère</th></tr></thead><tbody>${rows||'<tr><td colspan="6"><i>Pas de cours ce jour-là</i></td></tr>'}</tbody></table></div>
+    <div class="xwrap"><div class="xsheet" style="overflow:auto;max-height:62vh;margin-top:10px"><table class="xtab"><thead><tr><th colspan="6" class="xtitle">${esc(titleX)}</th></tr><tr class="xhd"><th>Heure</th><th>Cavalier/ère</th><th>Cheval</th><th class="xc">Activité</th><th class="xc">Lieu</th><th class="xc">Ecuyer/ère</th></tr></thead><tbody>${rows||'<tr><td colspan="6"><i>Pas de cours ce jour-là</i></td></tr>'}</tbody></table></div><aside class="xrec" id="xRec" aria-label="Utilisation des chevaux ce jour"></aside></div>
     <datalist id="xHorses">${[PRIVE,...CHEVAUX,...PONEYS].map(h=>`<option value="${esc(h)}"></option>`).join("")}</datalist>
     ${msg?`<div class="err" role="alert" style="margin-top:12px">${msg}</div>`:""}
     <div class="actions"><div class="r"><button class="btn" id="xCancel" type="button">Fermer</button><button class="btn primary" id="xGo" type="button">Télécharger le fichier Excel</button></div></div></div>`;
   modal.hidden=false;
   const inputs=[...modal.querySelectorAll(".xh")];
   const byId=id=>S.courses.find(x=>x.id===id);
+  const recap=()=>{const el=document.getElementById("xRec");if(!el)return;const L={};
+    inputs.forEach(i=>{const h=canonHorse(i.value);i.parentElement.classList.toggle("xhl",!!xHL&&h===xHL);if(!h||h===PRIVE)return;const c=byId(i.dataset.c);if(!c)return;(L[h]=L[h]||[0,0]);L[h][0]+=(+c.dur||0);L[h][1]++});
+    const du=m=>Math.floor(m/60)+"h"+pad(m%60),cl=m=>m>120?"r":m>=90?"o":"g";
+    const sec=(t,list)=>{const a=list.filter(h=>L[h]).sort((x,y)=>L[y][0]-L[x][0]);return a.length?`<div class="xrs">${t}</div>`+a.map(h=>`<button type="button" class="xrr ${cl(L[h][0])}${xHL===h?" on":""}" data-h="${esc(h)}" title="Voir ses reprises"><span>${esc(h)}</span><span>${du(L[h][0])} · ${L[h][1]}</span></button>`).join(""):""};
+    const others=Object.keys(L).filter(h=>!PONEYS.includes(h)&&!CHEVAUX.includes(h)).sort();
+    const rest=[...PONEYS,...CHEVAUX].filter(h=>!L[h]);
+    el.innerHTML=`<div class="xrh">Utilisation du jour</div>`+sec("Poneys",PONEYS)+sec("Chevaux",CHEVAUX)+sec("Autres noms",others)+`<div class="xrs">Au repos</div><div class="xrz">${rest.map(esc).join(", ")||"aucun"}</div><div class="xrl">Rouge &gt; 2h · orange 1h30–2h · vert &lt; 1h30<br>Cliquez un cheval pour voir ses reprises. Non imprimé dans l'Excel.</div>`;
+    el.querySelectorAll(".xrr").forEach(b=>b.onclick=()=>{xHL=xHL===b.dataset.h?null:b.dataset.h;recap()})};
   const marks=()=>{inputs.forEach(i=>{const v=i.value.trim();i.classList.toggle("empty",!v);
     const c=byId(i.dataset.c);let dup=false;
     if(v&&v!==PRIVE&&c)dup=inputs.some(o=>{if(o===i||o.value.trim().toLowerCase()!==v.toLowerCase())return false;const d=byId(o.dataset.c);return d&&d.start<c.start+c.dur&&c.start<d.start+d.dur});
-    i.classList.toggle("dup",dup)})};
+    i.classList.toggle("dup",dup)});recap()};
   marks();
   inputs.forEach((i,n)=>{
     i.addEventListener("change",()=>{const en=S.enrol[ek(i.dataset.c,dstr0)];const k=+i.dataset.k;const v=i.value.trim();
