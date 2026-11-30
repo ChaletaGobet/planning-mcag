@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Import des données · Planning MCàG</title>
+<meta name="robots" content="noindex">
+<style>
+body{margin:0;background:#f3f5f2;color:#1d2620;font:16px system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;justify-content:center;padding:30px 16px}
+.card{background:#fff;border:1px solid #b9c2b6;border-radius:10px;padding:24px;width:min(560px,100%)}
+h1{margin:0 0 6px;font-size:24px}p{color:#5f6b62;margin:0 0 14px;font-size:15px}
+label{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:#5f6b62;font-weight:600;margin:10px 0 4px}
+input{width:100%;box-sizing:border-box;border:1px solid #b9c2b6;border-radius:6px;padding:9px;font:inherit}
+button{margin-top:14px;border:0;border-radius:6px;padding:10px 16px;background:#2f5d46;color:#fff;font:600 15px inherit;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+pre{background:#f3f5f2;border-radius:6px;padding:10px;font-size:13px;white-space:pre-wrap;max-height:260px;overflow:auto}
+.err{color:#a8342a}.ok{color:#2f5d46;font-weight:600}
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+</head><body>
+<div class="card">
+ <h1>Import des données</h1>
+ <p>Page réservée à l'administrateur : charge un fichier de sauvegarde du planning (JSON) dans la base. Les documents existants avec le même identifiant sont remplacés ; rien n'est supprimé.</p>
+ <div id="loginBox">
+  <label for="m">E-mail</label><input id="m" type="email" autocomplete="username">
+  <label for="p">Mot de passe</label><input id="p" type="password" autocomplete="current-password">
+  <button id="go" type="button">Se connecter</button>
+ </div>
+ <div id="impBox" hidden>
+  <p id="who"></p>
+  <label for="f">Fichier de sauvegarde (planning-mcag-…json)</label><input id="f" type="file" accept=".json,application/json">
+  <button id="run" type="button" disabled>Importer</button>
+ </div>
+ <pre id="log" hidden></pre>
+</div>
+<script>
+firebase.initializeApp({apiKey:"AIzaSyCnsk_zIXaBSuQRXXbQfSScywXmGGkc5PM",authDomain:"planning-mcag.firebaseapp.com",projectId:"planning-mcag",storageBucket:"planning-mcag.firebasestorage.app",messagingSenderId:"292405511871",appId:"1:292405511871:web:dd3f1274951cd5a0cca80a"});
+const auth=firebase.auth(),db=firebase.firestore();
+try{db.settings({ignoreUndefinedProperties:true,merge:true})}catch(e){}
+const $=id=>document.getElementById(id);
+const log=(t,c)=>{const l=$("log");l.hidden=false;const s=document.createElement("div");if(c)s.className=c;s.textContent=t;l.appendChild(s);l.scrollTop=l.scrollHeight};
+$("go").onclick=async()=>{try{await auth.signInWithEmailAndPassword($("m").value.trim(),$("p").value)}catch(x){log("Connexion impossible ("+(x.code||x.message)+")","err")}};
+let data=null;
+auth.onAuthStateChanged(async u=>{if(!u)return;
+ const a=await db.collection("acces").doc(String(u.email).toLowerCase()).get().catch(()=>null);
+ if(!a||!a.exists||a.data().role!=="edition"){log("Ce compte n'a pas le droit de modifier les données.","err");return}
+ $("loginBox").hidden=true;$("impBox").hidden=false;$("who").textContent="Connecté : "+u.email});
+$("f").onchange=e=>{const fl=e.target.files[0];if(!fl)return;const r=new FileReader();r.onload=()=>{try{data=JSON.parse(r.result);const d=data.data||{};
+ log("Fichier lu : "+Object.keys(d).map(k=>k+" "+(d[k]||[]).length).join(", "));$("run").disabled=false}catch(x){log("Fichier illisible.","err")}};r.readAsText(fl,"utf-8")};
+$("run").onclick=async()=>{const b=$("run");b.disabled=true;const d=data.data||{};let n=0;
+ try{for(const col of ["courses","events","clientlist","horsemap"]){const docs=d[col]||[];
+   for(let i=0;i<docs.length;i+=400){const batch=db.batch();for(const x of docs.slice(i,i+400))batch.set(db.collection(col).doc(String(x.id)),x.data||{});await batch.commit();n+=Math.min(400,docs.length-i);log(col+" : "+Math.min(i+400,docs.length)+"/"+docs.length)}}
+  if(data.infras||data.coaches){await db.collection("config").doc("planning").set({infras:data.infras||[],coaches:data.coaches||[]},{merge:true});log("Réglages (infrastructures, moniteurs) importés")}
+  log("Import terminé : "+n+" documents.","ok")}catch(x){log("Erreur : "+(x.code||x.message),"err");b.disabled=false}};
+</script>
+</body></html>
