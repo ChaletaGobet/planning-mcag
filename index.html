@@ -279,7 +279,7 @@ body.fsmode{padding:6px 8px}body.fsmode .top>div:first-child,body.fsmode .stats,
     <button class="btn primary" id="exportBtn">Liste écurie (Excel)</button>
     <button class="btn" id="clientsBtn">Clients</button>
     <button class="btn" id="statsBtn">Statistiques</button>
-    <button class="btn" id="settingsBtn">Infrastructures &amp; moniteurs</button>
+    <button class="btn" id="settingsBtn">Infrastructures, moniteurs &amp; chevaux</button>
     <button class="btn" id="migBtn" title="Télécharge une copie de sauvegarde de toutes les données (fichier JSON)">⇩ Sauvegarde</button>
   </div>
 </div>
@@ -414,6 +414,7 @@ async function connect(){const st=document.getElementById("dbstatus");
       for(const [n0,no,tel] of rows){const n=String(n0||"").trim();const k=n.toLowerCase();if(!k)continue;const c=idx.get(k);
         if(c){if(no&&!c.no)c.no=no;if(tel&&!c.phone)c.phone=tel.trim()}else{const nc={name:n,phone:(tel||"").trim(),horse:"",no:no||""};S.clients.push(nc);idx.set(k,nc);add++}}}
     if(add)S.clients.sort((a,b)=>a.name.localeCompare(b.name,"fr"))},()=>{});
+  DB.collection("config").onSnapshot(snap=>{const d=snap.docs.find(x=>x.id==="chevaux");if(!d)return;const v=d.data()||{};if(Array.isArray(v.poneys)&&Array.isArray(v.chevaux)){PONEYS.length=0;PONEYS.push(...v.poneys);CHEVAUX.length=0;CHEVAUX.push(...v.chevaux);rebuildHCAN()}},()=>{});
   DB.collection("events").onSnapshot(snap=>{EV=snap.docs.map(s=>({...s.data(),id:s.id}));if(modal.hidden)render();else renderEv()},()=>{});
   DB.collection("courses").onSnapshot(snap=>{clearTimeout(timer);st.textContent="";
     if(!modal.hidden&&editCtx){pendingSnap=snap.docs;return}
@@ -729,10 +730,10 @@ function askDelete(recurring){
 
 // ===== Réglages =====
 function openSettings(){
-  const tmp={infras:S.infras.map(i=>({...i})),coaches:[...S.coaches]};
+  const tmp={infras:S.infras.map(i=>({...i})),coaches:[...S.coaches],horses:[...PONEYS.map(n=>({n,t:"p"})),...CHEVAUX.map(n=>({n,t:"c"}))]};
   const draw=(err)=>{
     modal.innerHTML=`<div class="panel" role="dialog" aria-modal="true" aria-labelledby="sTitle">
-      <h2 id="sTitle">Infrastructures &amp; moniteurs</h2>
+      <h2 id="sTitle">Infrastructures, moniteurs &amp; chevaux</h2>
       <p class="ctx">Chaque infrastructure devient une colonne dans chaque journée.</p>
       <div class="field"><span class="lbl">Infrastructures</span><div class="list" id="infList">
         ${tmp.infras.map((i,k)=>`<div class="row"><input id="inf_${i.id}" value="${esc(i.name)}" aria-label="Nom de l'infrastructure ${k+1}">
@@ -742,19 +743,29 @@ function openSettings(){
       <div class="field" style="margin-top:16px"><span class="lbl">Moniteurs</span><div class="list" id="coachList">
         ${tmp.coaches.map((c,k)=>`<div class="row"><input id="coach_${k}" value="${esc(c)}" aria-label="Moniteur ${k+1}"><button class="btn ghost" type="button" data-rmc="${k}" aria-label="Retirer">✕</button></div>`).join("")||`<p class="sub">Aucun moniteur pour l'instant.</p>`}
       </div><button class="btn" type="button" id="addCoach" style="margin-top:6px;align-self:flex-start">+ Ajouter un moniteur</button></div>
+      <div class="field" style="margin-top:16px"><span class="lbl">Chevaux d'école</span><p class="sub" style="margin:2px 0 6px">Liste proposée pour les inscriptions, la Liste écurie et les statistiques. Retirer un cheval ne touche pas aux inscriptions déjà faites.</p><div class="list" id="horseList">
+        ${tmp.horses.map((h,k)=>`<div class="row"><input id="horse_${k}" value="${esc(h.n)}" aria-label="Cheval ${k+1}"><select id="htype_${k}" aria-label="Type du cheval ${k+1}" style="width:auto"><option value="p"${h.t==="p"?" selected":""}>Poney</option><option value="c"${h.t==="c"?" selected":""}>Cheval</option></select><button class="btn ghost" type="button" data-rmh="${k}" aria-label="Retirer">✕</button></div>`).join("")}
+      </div><button class="btn" type="button" id="addHorse" style="margin-top:6px;align-self:flex-start">+ Ajouter un cheval / poney</button></div>
       ${err?`<div class="err" role="alert" style="margin-top:12px">${err}</div>`:""}
       <div class="actions"><div class="r"><button class="btn" id="sCancel" type="button">Annuler</button><button class="btn primary" id="sSave" type="button">Enregistrer</button></div></div></div>`;
     modal.hidden=false;
-    const readBack=()=>{tmp.infras.forEach(i=>{const el=document.getElementById("inf_"+i.id);if(el)i.name=el.value.trim()});tmp.coaches=tmp.coaches.map((c,k)=>{const el=document.getElementById("coach_"+k);return el?el.value.trim():c})};
+    const readBack=()=>{tmp.infras.forEach(i=>{const el=document.getElementById("inf_"+i.id);if(el)i.name=el.value.trim()});tmp.coaches=tmp.coaches.map((c,k)=>{const el=document.getElementById("coach_"+k);return el?el.value.trim():c});tmp.horses=tmp.horses.map((h,k)=>{const a=document.getElementById("horse_"+k),b=document.getElementById("htype_"+k);return {n:a?a.value.trim():h.n,t:b?b.value:h.t}})};
     modal.querySelectorAll("[data-up]").forEach(b=>b.onclick=()=>{readBack();const k=+b.dataset.up;[tmp.infras[k-1],tmp.infras[k]]=[tmp.infras[k],tmp.infras[k-1]];draw()});
     modal.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{readBack();const k=+b.dataset.rm;const id=tmp.infras[k].id;const n=S.courses.filter(c=>c.infra===id).length;
       if(n)return draw(`${esc(tmp.infras[k].name)} contient ${n} cours. Déplacez-les avant de retirer cette infrastructure.`);
       if(tmp.infras.length===1)return draw("Il faut au moins une infrastructure.");tmp.infras.splice(k,1);draw()});
     modal.querySelectorAll("[data-rmc]").forEach(b=>b.onclick=()=>{readBack();tmp.coaches.splice(+b.dataset.rmc,1);draw()});
+    modal.querySelectorAll("[data-rmh]").forEach(b=>b.onclick=()=>{readBack();tmp.horses.splice(+b.dataset.rmh,1);draw()});
+    document.getElementById("addHorse").onclick=()=>{readBack();tmp.horses.push({n:"",t:"p"});draw();const el=document.getElementById("horse_"+(tmp.horses.length-1));if(el)el.focus()};
     document.getElementById("addInf").onclick=()=>{readBack();tmp.infras.push({id:uid(),name:"Nouvelle infrastructure"});draw()};
     document.getElementById("addCoach").onclick=()=>{readBack();tmp.coaches.push("");draw();const el=document.getElementById("coach_"+(tmp.coaches.length-1));if(el)el.focus()};
     document.getElementById("sCancel").onclick=close;
     document.getElementById("sSave").onclick=()=>{readBack();if(tmp.infras.some(i=>!i.name))return draw("Donnez un nom à chaque infrastructure.");
+      const hs=tmp.horses.filter(h=>h.n);const seen=new Set();for(const h of hs){const k=normName(h.n);if(seen.has(k))return draw(`${esc(h.n)} figure deux fois dans la liste des chevaux.`);seen.add(k)}
+      const byN=(a,b)=>a.localeCompare(b,"fr");const np=hs.filter(h=>h.t==="p").map(h=>h.n).sort(byN),nc=hs.filter(h=>h.t==="c").map(h=>h.n).sort(byN);
+      const hChanged=JSON.stringify(np)!==JSON.stringify(PONEYS)||JSON.stringify(nc)!==JSON.stringify(CHEVAUX);
+      PONEYS.length=0;PONEYS.push(...np);CHEVAUX.length=0;CHEVAUX.push(...nc);rebuildHCAN();
+      if(hChanged&&DB)DB.collection("config").doc("chevaux").set({poneys:np,chevaux:nc,maj:new Date().toISOString()}).catch(e=>toast("Chevaux non enregistrés ("+(e&&e.code||"erreur")+")"));
       S.infras=tmp.infras;S.coaches=tmp.coaches.filter(Boolean);save();close();render();toast("Réglages enregistrés")};
   };
   draw();
@@ -858,7 +869,8 @@ async function buildDayWorkbook(dstr,wd){
   return {buf:await wb.xlsx.writeBuffer(),name:`${pad(date.getDate())}.${pad(date.getMonth()+1)}.${String(date.getFullYear()).slice(2)}.xlsx`};
 }
 let xSel=null,xHL=null;
-const HCAN={};[...PONEYS,...CHEVAUX].forEach(h=>HCAN[normName(h)]=h);Object.assign(HCAN,{"deca":"Décaféiné","decafeine":"Décaféiné","decafeiné":"Décaféiné","hawai":"Hawaï","ermes":"Hermès","joli coeur":"Joli Cœur","joli-coeur":"Joli Cœur"});
+const HCAN={};function rebuildHCAN(){for(const k in HCAN)delete HCAN[k];[...PONEYS,...CHEVAUX].forEach(h=>HCAN[normName(h)]=h);for(const [k,v] of Object.entries(HALIAS))if(PONEYS.includes(v)||CHEVAUX.includes(v))HCAN[k]=HCAN[k]||v}
+const HALIAS=({"deca":"Décaféiné","decafeine":"Décaféiné","decafeiné":"Décaféiné","hawai":"Hawaï","ermes":"Hermès","joli coeur":"Joli Cœur","joli-coeur":"Joli Cœur"});rebuildHCAN();
 const canonHorse=v=>{const t=String(v||"").trim();return t?(HCAN[normName(t)]||t):""};
 function xStyle(){if(document.getElementById("xstyle"))return;const s=document.createElement("style");s.id="xstyle";
   s.textContent=`.xwrap{display:flex;gap:12px;align-items:flex-start;margin-top:10px}.xwrap>.xsheet{flex:1;min-width:0;margin-top:0!important}.xrec{width:215px;flex:none;max-height:62vh;overflow:auto;background:#fff;color:#000;border-radius:4px;padding:8px 10px;font:13px system-ui,sans-serif}.xrh{font-weight:700;margin-bottom:2px}.xrs{color:#666;font-size:12px;margin:8px 0 2px}.xrr{display:flex;justify-content:space-between;width:100%;border:0;background:none;font:inherit;padding:2px 4px;border-radius:4px;cursor:pointer;text-align:left}.xrr:hover{background:#f1f1f1}.xrr.on{background:#dbeafe}.xrr{margin:1px 0}.xrr.g{color:#15803d}.xrr.y{color:#713f12;background:#fef08a;font-weight:600}.xrr.o{color:#7c2d12;background:#fdba74;font-weight:600}.xrr.r{color:#fff;background:#dc2626;font-weight:700}.xrr.on{box-shadow:inset 0 0 0 2px #2563eb}.xrz{color:#555;font-size:12px}.xrl{border-top:1px solid #ddd;margin-top:8px;padding-top:6px;color:#666;font-size:11px}.xtab td.xhl{box-shadow:inset 0 0 0 3px #2563eb}@media (max-width:700px){.xwrap{flex-direction:column-reverse}.xrec{width:auto;max-height:none}}.xsheet{background:#fff;padding:8px;border-radius:4px}.xtab{border-collapse:collapse;width:100%;font:15px "Aptos Narrow","Arial Narrow",Arial,sans-serif;color:#000;background:#fff}.xtab th,.xtab td{border-left:1px solid #000;border-right:1px solid #000;border-top:1px dashed #666;border-bottom:1px dashed #666;padding:3px 6px;text-align:left;vertical-align:middle;height:26px}.xtab tr.first td{border-top:2px solid #000}.xtab tr.last td,.xtab td[rowspan]{border-bottom:2px solid #000}.xtab th{background:#fff;font-weight:700;border:1px solid #000}.xtab .xtitle{font-size:24px;text-align:center;padding:6px}.xtab tr.xhd th{border-bottom:2px solid #000}.xtab .xc{text-align:center}.xtab td.xt{white-space:nowrap}.xtab small{font-size:12px}.xtab .xh{width:100%;min-width:130px;border:1px solid rgba(0,0,0,.25);background:rgba(255,255,255,.75);color:#000;border-radius:3px;padding:3px 5px;font:inherit}.xtab .xh.empty{background:#fff3b0}.xtab .xh.dup{border-color:#a8342a;background:#f8d7d3}.xtab .xrm{float:right;margin-left:4px;font:12px var(--f-body);border:1px solid rgba(0,0,0,.3);background:#fff;color:#a8342a;border-radius:3px;padding:1px 6px;cursor:pointer}.xrm.sure{background:#a8342a;color:#fff;border-color:#a8342a}body.ro .xrm{display:none}.xcx{float:right;margin-left:6px;font:12px var(--f-body);border:1px solid rgba(0,0,0,.3);background:#fff;color:#a8342a;border-radius:3px;padding:1px 6px;cursor:pointer}`;
