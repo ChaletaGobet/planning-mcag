@@ -263,6 +263,7 @@ body.fsmode{padding:6px 8px}body.fsmode .top>div:first-child,body.fsmode .stats,
     <div class="weeklabel" id="weeklabel"></div>
     <button class="btn ghost" id="next" aria-label="Semaine suivante">▶</button>
     <button class="btn" id="todayBtn">Aujourd'hui</button>
+    <span style="position:relative;display:inline-flex"><button class="btn" id="calBtn" type="button" title="Aller à une date" aria-label="Aller à une date">📅</button><input type="date" id="calInp" tabindex="-1" aria-hidden="true" style="position:absolute;left:0;bottom:0;width:100%;height:1px;opacity:0;pointer-events:none;border:0;padding:0"></span>
     <button class="btn" id="mobAll" type="button">Tous les lieux</button>
     <div class="seg" role="group" aria-label="Affichage">
       <button id="vWeek" aria-pressed="false">Semaine</button>
@@ -1072,6 +1073,7 @@ const step=n=>{if(view==="day"){let i=dayIdx+n;if(i<0){week=addDays(week,-7);i=6
 const scrollToday=()=>{const td=document.querySelector(".dayh.today");if(td&&view==="week")document.getElementById("wrap").scrollLeft=Math.max(0,td.offsetLeft-66)};
 document.getElementById("prev").onclick=()=>step(-1);
 document.getElementById("next").onclick=()=>step(1);
+{const ci=document.getElementById("calInp");document.getElementById("calBtn").onclick=()=>{ci.value=ds(addDays(week,view==="day"?dayIdx:0));try{ci.showPicker()}catch(x){ci.style.pointerEvents="auto";ci.focus();ci.click();ci.style.pointerEvents="none"}};ci.onchange=()=>{if(!ci.value)return;const d=parse(ci.value);week=monday(d);dayIdx=(d.getDay()+6)%7;render();scrollToday();toast(DAYS[dayIdx]+" "+pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear())}}
 document.getElementById("mobAll").onclick=e=>{window.ALLINF=!window.ALLINF;e.currentTarget.textContent=window.ALLINF?"Lieux occupés":"Tous les lieux";render()};
 document.getElementById("todayBtn").onclick=()=>{week=monday(new Date());dayIdx=(new Date().getDay()+6)%7;render();scrollToday()};
 const setView=v=>{view=v;document.getElementById("vWeek").setAttribute("aria-pressed",v==="week");document.getElementById("vDay").setAttribute("aria-pressed",v==="day");render()};
