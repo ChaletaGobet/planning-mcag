@@ -283,6 +283,7 @@ body.fsmode{padding:6px 8px}body.fsmode .top>div:first-child,body.fsmode .stats,
     <button class="btn" id="fsBtn" title="Plein écran" aria-label="Plein écran">⛶</button>
     <button class="btn primary" id="exportBtn">Liste écurie (Excel)</button>
     <button class="btn" id="clientsBtn">Clients</button>
+    <button class="btn" id="absBtn">Absences</button>
     <button class="btn" id="statsBtn">Statistiques</button>
     <button class="btn" id="mEvAdd" type="button">+ Événement</button>
     <button class="btn" id="settingsBtn">Infrastructures, moniteurs &amp; chevaux</button>
@@ -422,6 +423,7 @@ async function connect(){const st=document.getElementById("dbstatus");
         if(c){if(no&&!c.no)c.no=no;if(tel&&!c.phone)c.phone=tel.trim()}else{const nc={name:n,phone:(tel||"").trim(),horse:"",no:no||""};S.clients.push(nc);idx.set(k,nc);add++}}}
     if(add)S.clients.sort((a,b)=>a.name.localeCompare(b.name,"fr"))},()=>{});
   DB.collection("config").onSnapshot(snap=>{const d=snap.docs.find(x=>x.id==="chevaux");if(!d)return;const v=d.data()||{};if(Array.isArray(v.poneys)&&Array.isArray(v.chevaux)){PONEYS.length=0;PONEYS.push(...v.poneys);CHEVAUX.length=0;CHEVAUX.push(...v.chevaux);rebuildHCAN()}},()=>{});
+  DB.collection("absences").onSnapshot(snap=>{ABS=snap.docs.map(s=>({...s.data(),id:s.id}));if(modal.hidden)render()},()=>{});
   DB.collection("events").onSnapshot(snap=>{EV=snap.docs.map(s=>({...s.data(),id:s.id}));if(modal.hidden)render();else renderEv()},()=>{});
   DB.collection("courses").onSnapshot(snap=>{clearTimeout(timer);st.textContent="";
     if(!modal.hidden&&editCtx){pendingSnap=snap.docs;return}
@@ -529,7 +531,7 @@ function render(){if(calMode)renderCal();
     const date=addDays(week,d), dstr=ds(date), isT=dstr===todayS;
     h+=`<div class="hcell dayh${isT?" today":""}" style="grid-row:1;grid-column:${2+k*nI}/span ${nI}">${view==="day"?'<button type="button" class="dnav" data-step="-1" aria-label="Jour précédent" title="Jour précédent">◀</button>':""}${view==="day"?'<span class="dlbl">':""}${DAYS[d]} <small>${pad(date.getDate())}.${pad(date.getMonth()+1)}</small>${view==="day"?'</span>':""}${view==="day"?'<button type="button" class="dnav" data-step="1" aria-label="Jour suivant" title="Jour suivant">▶</button>':""}${k===days.length-1?`<button type="button" class="fsb" title="${FSON()?"Quitter le plein écran":"Plein écran"}" aria-label="Plein écran">${FSON()?"✕":"⛶"}</button>`:""}</div>`;
     {const evs=EV.filter(e=>e.from&&e.from<=dstr&&(e.to||e.from)>=dstr&&!(e.off||[]).includes(dstr));
-     h+=`<div class="hcell evh${evs.length?" has":""}" style="grid-row:2;grid-column:${2+k*nI}/span ${nI}" data-evday="${dstr}" title="${evs.length?"":"Cliquer pour ajouter un événement ce jour-là"}">${evs.map(e=>`<button type="button" class="evb" data-ev="${esc(e.id)}" title="${esc(e.title)} · ${fmtD(e.from)}${e.to&&e.to!==e.from?"–"+fmtD(e.to):""} · ${e.place?esc(e.place):"lieu à définir"}${e.note?" · "+esc(e.note):""}">📌 ${esc(e.title)} <small>· ${esc(evPlace(e,dstr))}</small></button>`).join("")}</div>`}
+     h+=`<div class="hcell evh${evs.length||absOn(dstr).length?" has":""}" style="grid-row:2;grid-column:${2+k*nI}/span ${nI}" data-evday="${dstr}" title="${evs.length?"":"Cliquer pour ajouter un événement ce jour-là"}">${evs.map(e=>`<button type="button" class="evb" data-ev="${esc(e.id)}" title="${esc(e.title)} · ${fmtD(e.from)}${e.to&&e.to!==e.from?"–"+fmtD(e.to):""} · ${e.place?esc(e.place):"lieu à définir"}${e.note?" · "+esc(e.note):""}">📌 ${esc(e.title)} <small>· ${esc(evPlace(e,dstr))}</small></button>`).join("")}${absOn(dstr).map(absChip).join("")}</div>`}
     cols.forEach((col,j)=>{h+=`<div class="hcell infh${j===nI-1?" lastinf":""}" style="grid-row:3;grid-column:${2+k*nI+j}" title="${esc(col.name)}">${esc(col.name)}</div>`});
   });
   h+=`<div class="times" style="grid-row:4;grid-column:1"><div style="height:0"></div>`;
@@ -545,6 +547,7 @@ function render(){if(calMode)renderCal();
       const {out}=layout(group==="infra"?[...mine,...evm]:mine.map(c=>({...c,occ:4})));
       h+=`<div class="col${j===nI-1?" lastinf":""}${isT?" todaycol":""}" style="grid-row:4;grid-column:${2+k*nI+j}" data-date="${dstr}" data-wd="${d}" data-col="${esc(col.id)}">`;
       for(let s=0;s<NSLOTS;s++){const m=START+s*STEP;h+=`<div class="slot${m%60===30?" hour":""}" tabindex="0" role="button" aria-label="Créer un cours ${DAYS[d]} ${hm(m)} ${esc(col.name)}" data-s="${s}"></div>`}
+      if(group==="coach")for(const a of absOn(dstr).filter(a=>a.who===col.id)){const s0=a.start!=null?Math.max(+a.start,START):START,e0=a.start!=null?Math.min(+a.end,END):END;if(e0>s0)h+=`<div class="absblk" data-abs="${esc(a.id)}" style="top:calc(${(s0-START)/STEP} * var(--row));height:calc(${(e0-s0)/STEP} * var(--row))" title="${esc(a.who)} absent : ${esc(a.type)}${a.note?" · "+esc(a.note):""}">🚫 ${esc(a.type)}${a.note?" · "+esc(a.note):""}</div>`}
       for(const {c,o,over} of out){
         if(c.isEv){const top=(c.start-START)/STEP,hgt=c.dur/STEP;
           h+=`<button class="course k-event${over?" over":""}" data-ev="${esc(c.evId)}" style="top:calc(${top} * var(--row) + 1px);height:calc(${hgt} * var(--row) - 2px);left:calc(${o*25}% + 2px);width:calc(${c.occ*25}% - 4px)" title="${esc(c.title)}${c.lbl?" · "+esc(c.lbl):""} · ${hm(c.start)}–${hm(c.start+c.dur)} · ${esc(infraName(c.infra))}${c.n?` · ${c.n} cheva${c.n>1?"ux":"l"}`:""}${c.horses.length?" : "+esc(c.horses.join(", ")):""}${over?" · CONFLIT de surface":""}"><span class="n">📌 ${esc(c.lbl||c.title)}</span><span class="t">${hm(c.start)}–${hm(c.start+c.dur)}${c.n?` · ${c.n} ch.`:""}</span>${hgt>=2&&c.horses.length?`<span class="m">${esc(c.horses.join(", "))}</span>`:""}</button>`;continue}
@@ -554,8 +557,8 @@ function render(){if(calMode)renderCal();
         const top=(c.start-START)/STEP, hgt=c.dur/STEP;
         const rec=!c.until||c.until!==c.from;
         const extra=group==="infra"?(c.coach?" · "+esc(c.coach):""):" · "+esc(infraName(c.infra));
-        h+=`<button class="course k-${c.kind}${over?" over":""}" data-id="${c.id}" data-date="${dstr}" style="top:calc(${top} * var(--row) + 1px);height:calc(${hgt} * var(--row) - 2px);left:calc(${o*25}% + 2px);width:calc(${c.occ*25}% - 4px)" title="${esc(courseLabel(c))} · ${hm(c.start)}–${hm(c.start+c.dur)} · ${esc(infraName(c.infra))} · ${en.length}/${c.cap} inscrits${en.length?" ("+esc(en.map(p=>p.name).join(", "))+")":""}${c.coach?" · "+esc(c.coach):""}${over?(group==="infra"?" · CONFLIT de surface":" · CONFLIT : moniteur déjà pris"):""}">
-          ${rec?'<span class="rec" aria-hidden="true">↻</span>':""}
+        const ab=absAt(c.coach,dstr,c.start,c.start+c.dur);h+=`<button class="course k-${c.kind}${over?" over":""}${ab?" absent":""}" data-id="${c.id}" data-date="${dstr}" style="top:calc(${top} * var(--row) + 1px);height:calc(${hgt} * var(--row) - 2px);left:calc(${o*25}% + 2px);width:calc(${c.occ*25}% - 4px)" title="${esc(courseLabel(c))} · ${hm(c.start)}–${hm(c.start+c.dur)} · ${esc(infraName(c.infra))} · ${en.length}/${c.cap} inscrits${en.length?" ("+esc(en.map(p=>p.name).join(", "))+")":""}${c.coach?" · "+esc(c.coach):""}${over?(group==="infra"?" · CONFLIT de surface":" · CONFLIT : moniteur déjà pris"):""}${ab?" · MONITEUR ABSENT ("+esc(ab.type)+")":""}">
+          ${rec?'<span class="rec" aria-hidden="true">↻</span>':""}${ab?`<span class="absw">⚠ ${esc(c.coach)} absent·e</span>`:""}
           <span class="n">${esc(courseLabel(c))}</span>
           ${c.kind==="location"?`<span class="t">${hm(c.start)}–${hm(c.start+c.dur)}${hgt<2?" · "+esc(c.title):""}</span>${hgt>=2?`<span class="m"><b>${esc(c.title)}</b></span>${group==="coach"?`<span class="m">${esc(infraName(c.infra))}</span>`:""}`:""}`:`<span class="t">${hm(c.start)}–${hm(c.start+c.dur)}${hgt<2?" · "+en.length+"/"+c.cap:""}</span>
           ${hgt>=2?`<span class="m">${en.length}/${c.cap}${c.pub==="Poneys"?" · Poneys":""}${extra}</span>${who?`<span class="m"><b>${esc(who)}</b></span>`:""}`:""}`}
@@ -962,6 +965,77 @@ function openExport(msg){
 }
 
 let EV=[];
+let ABS=[];
+const ABS_TYPES=["Congé","Vacances","Concours","École","Formation","Maladie","Autre"];
+const ABS_COL={"Congé":"#6b7280","Vacances":"#0e7490","Concours":"#9a3412","École":"#6d28d9","Formation":"#4d7c0f","Maladie":"#b91c1c","Autre":"#475569"};
+const absOn=dstr=>ABS.filter(a=>a.from&&a.from<=dstr&&(a.to||a.from)>=dstr).sort((x,y)=>String(x.who).localeCompare(String(y.who)));
+const absAt=(who,dstr,s,e)=>who?ABS.find(a=>a.who===who&&a.from<=dstr&&(a.to||a.from)>=dstr&&(a.start==null||(+a.start<e&&s<+a.end))):null;
+const absChip=a=>`<button type="button" class="evb absb" style="--ac:${ABS_COL[a.type]||"#555"}" data-abs="${esc(a.id)}" title="${esc(a.who)} absent·e : ${esc(a.type)} · ${fmtD(a.from)}${a.to&&a.to!==a.from?"–"+fmtD(a.to):""}${a.start!=null?" · "+hm(+a.start)+"–"+hm(+a.end):""}${a.note?" · "+esc(a.note):""}">🚫 ${esc(a.who)} · ${esc(a.type)}${a.start!=null?` <small>${hm(+a.start)}–${hm(+a.end)}</small>`:""}</button>`;
+(function(){const st=document.createElement("style");st.textContent=`
+.evb.absb{background:color-mix(in srgb,var(--ac) 14%,var(--surface))!important;border:1px dashed var(--ac)!important;color:var(--fg)!important}
+.evc.absc{--ec:#888;border-left-style:dashed;background:repeating-linear-gradient(45deg,rgba(120,120,120,.16) 0 5px,rgba(120,120,120,.05) 5px 10px)}
+.absblk{position:absolute;left:0;right:0;z-index:1;background:repeating-linear-gradient(45deg,rgba(120,120,120,.20) 0 6px,rgba(120,120,120,.06) 6px 12px);border-left:3px solid #888;font:600 11px var(--f-body);color:#555;padding:3px 5px;overflow:hidden;cursor:pointer}
+.col .course{z-index:2}
+.course.absent{outline:2px dashed #c62828;outline-offset:-2px}
+.absw{display:block;font:700 10px var(--f-body);color:#c62828;line-height:1.2}
+.abform{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;align-items:end;background:var(--sheet);border:1px solid var(--line);border-radius:8px;padding:10px;margin:8px 0 12px}
+.abform .field{margin:0}.abform .wide{grid-column:1/-1}
+.abtab{width:100%;border-collapse:collapse;font-size:14px}.abtab th,.abtab td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.abtab th{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.abtag{display:inline-block;padding:1px 7px;border-radius:10px;color:#fff;font-size:12px;font-weight:600}
+.abtab tr.past td{opacity:.55}
+.abwho{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.abck{display:inline-flex!important;align-items:center;gap:5px;border:1px solid var(--line-strong);border-radius:16px;padding:4px 10px;cursor:pointer;font:500 14px var(--f-body)!important;text-transform:none!important;letter-spacing:0!important;color:var(--fg)!important;margin:0!important;background:var(--surface)}.abck input{width:auto!important;min-height:0!important;margin:0!important}.abck:has(input:checked){background:var(--accent);color:var(--accent-fg)!important;border-color:var(--accent)}
+.abtab .btn{padding:3px 8px;min-height:0;font-size:13px}
+`;document.head.appendChild(st)})();
+let absPast=false;
+function openAbsences(editId,err){const ro=document.body.classList.contains("ro");const today=ds(new Date());
+  const cur=editId?ABS.find(a=>a.id===editId):null;
+  const f=openAbsences._draft&&openAbsences._draft._for===(editId||"")?openAbsences._draft:(cur?{...cur}:{who:"",type:"Congé",from:today,to:today,start:null,end:null,note:""});
+  const allDay=f.start==null;
+  const list=ABS.filter(a=>absPast||(a.to||a.from)>=today).sort((a,b)=>a.from.localeCompare(b.from)||String(a.who).localeCompare(String(b.who)));
+  const whoOpts=[...new Set([...S.coaches,...ABS.map(a=>a.who)])].filter(Boolean).sort((a,b)=>a.localeCompare(b,"fr"));
+  modal.innerHTML=`<div class="panel" style="width:min(860px,96vw);max-width:96vw" role="dialog" aria-modal="true" aria-labelledby="abT">
+   <h2 id="abT">Absences des employés</h2>
+   <p class="ctx">Concours, congés, vacances, école… Les absences s'affichent dans le bandeau du jour, dans la vue par moniteur et dans la vue Mois ; un cours donné par un moniteur absent est signalé en rouge.</p>
+   ${err?`<p class="err" role="alert" style="color:#b91c1c;font-weight:600">${esc(err)}</p>`:""}
+   ${ro?"":`<form id="abF" class="abform" autocomplete="off">
+    ${cur?`<div class="field"><label for="abW">Employé·e</label><input id="abW" list="abWL" value="${esc(f.who)}" required><datalist id="abWL">${whoOpts.map(w=>`<option value="${esc(w)}">`).join("")}</datalist></div>`:`<div class="field wide"><span class="lbl" style="display:block;margin-bottom:4px">Employé·e·s <small style="text-transform:none;letter-spacing:0;font-weight:400">(cochez une ou plusieurs personnes)</small></span><div class="abwho">${whoOpts.map(w=>`<label class="abck${(f.whos||[]).includes(w)?" on":""}"><input type="checkbox" value="${esc(w)}"${(f.whos||[]).includes(w)?" checked":""}> ${esc(w)}</label>`).join("")}<input id="abOther" placeholder="Autre (nom)…" value="${esc(f.other||"")}" style="max-width:170px"></div></div>`}
+    <div class="field"><label for="abY">Motif</label><select id="abY">${ABS_TYPES.map(t=>`<option${t===f.type?" selected":""}>${t}</option>`).join("")}</select></div>
+    <div class="field"><label for="abFr">Du</label><input type="date" id="abFr" value="${esc(f.from)}" required></div>
+    <div class="field"><label for="abTo">Au</label><input type="date" id="abTo" value="${esc(f.to||f.from)}"></div>
+    <div class="field"><label for="abAD">Durée</label><select id="abAD"><option value="1"${allDay?" selected":""}>Journée entière</option><option value="0"${allDay?"":" selected"}>Quelques heures</option></select></div>
+    ${allDay?"":`<div class="field"><label for="abS">De</label><select id="abS">${timeOpts(f.start??480,START,END-15)}</select></div><div class="field"><label for="abE">À</label><select id="abE">${timeOpts(f.end??720,START+15,END)}</select></div>`}
+    <div class="field wide"><label for="abN">Remarque</label><input id="abN" value="${esc(f.note||"")}" placeholder="ex. CSI Ornago, cours CFC, rendez-vous…"></div>
+    <div class="wide" style="display:flex;gap:8px;justify-content:flex-end">${cur?`<button type="button" class="btn" id="abNew">Nouvelle absence</button>`:""}<button type="submit" class="btn primary">${cur?"Enregistrer la modification":"Ajouter l'absence"}</button></div>
+   </form>`}
+   <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:4px 0"><b>${absPast?"Toutes les absences":"Absences à venir"} (${list.length})</b><label style="font-size:14px;display:flex;gap:6px;align-items:center;text-transform:none;letter-spacing:0;font-weight:500"><input type="checkbox" id="abPast"${absPast?" checked":""} style="width:auto;min-height:0"> Afficher aussi les passées</label></div>
+   <div style="overflow:auto;max-height:46vh"><table class="abtab"><thead><tr><th>Employé·e</th><th>Motif</th><th>Dates</th><th>Horaire</th><th>Remarque</th><th></th></tr></thead><tbody>
+   ${list.map(a=>`<tr class="${(a.to||a.from)<today?"past":""}${a.id===editId?" on":""}"><td><b>${esc(a.who)}</b></td><td><span class="abtag" style="background:${ABS_COL[a.type]||"#555"}">${esc(a.type)}</span></td><td>${fmtD(a.from)}${a.to&&a.to!==a.from?" – "+fmtD(a.to):""}</td><td>${a.start!=null?hm(+a.start)+"–"+hm(+a.end):"journée"}</td><td>${esc(a.note||"")}</td><td style="white-space:nowrap">${ro?"":`<button type="button" class="btn" data-abe="${esc(a.id)}">Modifier</button> <button type="button" class="btn" data-abd="${esc(a.id)}">✕</button>`}</td></tr>`).join("")||`<tr><td colspan="6" style="color:var(--muted)">Aucune absence ${absPast?"":"à venir"}.</td></tr>`}
+   </tbody></table></div>
+   <div class="actions"><div class="r"><button class="btn" id="abClose" type="button">Fermer</button></div></div></div>`;
+  modal.hidden=false;const g=id=>document.getElementById(id);
+  const readF=()=>{if(!g("abF"))return f;const ad=g("abAD").value==="1";const whos=[...modal.querySelectorAll(".abwho input[type=checkbox]:checked")].map(x=>x.value);const other=g("abOther")?g("abOther").value.trim():"";return {...f,_for:editId||"",whos,other,who:g("abW")?g("abW").value.trim():"",type:g("abY").value,from:g("abFr").value,to:g("abTo").value||g("abFr").value,start:ad?null:+(g("abS")?g("abS").value:480),end:ad?null:+(g("abE")?g("abE").value:720),note:g("abN").value.trim()}};
+  g("abClose").onclick=()=>{openAbsences._draft=null;close();render()};
+  g("abPast").onchange=e=>{absPast=e.target.checked;openAbsences._draft=readF();openAbsences(editId)};
+  if(g("abAD"))g("abAD").onchange=()=>{openAbsences._draft=readF();openAbsences(editId)};
+  if(g("abFr"))g("abFr").onchange=()=>{const v=g("abFr").value;if(v&&(!g("abTo").value||g("abTo").value<v))g("abTo").value=v};
+  if(g("abNew"))g("abNew").onclick=()=>{openAbsences._draft=null;openAbsences(null)};
+  modal.querySelectorAll("[data-abe]").forEach(b=>b.onclick=()=>{openAbsences._draft=null;openAbsences(b.dataset.abe)});
+  modal.querySelectorAll("[data-abd]").forEach(b=>b.onclick=async()=>{if(!b.classList.contains("sure")){b.classList.add("sure");b.textContent="Supprimer ?";setTimeout(()=>{b.classList.remove("sure");b.textContent="✕"},4000);return}
+    const id=b.dataset.abd;try{await DB.collection("absences").doc(id).delete();ABS=ABS.filter(a=>a.id!==id);toast("Absence supprimée")}catch(x){toast("Suppression impossible ("+(x&&x.code||"erreur")+")")}openAbsences._draft=null;openAbsences(editId===id?null:editId)});
+  if(g("abF"))g("abF").onsubmit=async ev=>{ev.preventDefault();const d=readF();
+    const people=cur?[d.who]:[...new Set([...(d.whos||[]),...String(d.other||"").split(/[,;]/).map(x=>x.trim()).filter(Boolean)])];
+    if(!people.length||!people[0])return openAbsences._draft=d,openAbsences(editId,"Choisissez au moins un·e employé·e.");
+    if(!d.from)return openAbsences._draft=d,openAbsences(editId,"Indiquez la date de début.");
+    if(d.to<d.from)return openAbsences._draft=d,openAbsences(editId,"La date de fin est avant la date de début.");
+    if(d.start!=null&&!(d.end>d.start))return openAbsences._draft=d,openAbsences(editId,"L'heure de fin doit être après l'heure de début.");
+    if(!DB)return openAbsences._draft=d,openAbsences(editId,"Enregistrement impossible : base non connectée.");
+    const grp=cur?(cur.grp||""):(people.length>1?"g-"+uid():"");
+    try{for(const who of people){const id=cur?cur.id:"abs-"+uid();const data={id,who,type:d.type,from:d.from,to:d.to,start:d.start,end:d.end,note:d.note,...(grp?{grp}:{}),maj:new Date().toISOString()};await DB.collection("absences").doc(id).set(data);const i=ABS.findIndex(a=>a.id===id);if(i>=0)ABS[i]=data;else ABS.push(data)}
+      openAbsences._draft=null;toast(cur?"Absence modifiée":(people.length>1?people.length+" absences ajoutées ("+people.join(", ")+")":"Absence ajoutée"));openAbsences(null)}
+    catch(x){openAbsences._draft=d;openAbsences(editId,"Enregistrement impossible ("+(x&&x.code||"erreur")+").")}};
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-abs]");if(!b||!modal.hidden)return;e.stopPropagation();e.preventDefault();openAbsences._draft=null;openAbsences(b.dataset.abs)},true);
 (function(){const st=document.createElement("style");st.textContent=`#mmBtn,#mEvAdd{display:none}
 @media (max-width:700px){
  body{padding:4px 4px 4px!important}
@@ -1027,7 +1101,7 @@ function renderCal(){const box=document.getElementById("evcal");if(!box||!calMod
   if(calMode==="month"){const y=calRef.getFullYear(),m=calRef.getMonth();const first=new Date(y,m,1);let d=monday(first);const last=new Date(y,m+1,0);
     h=nav(MOISC[m]+" "+y)+`<div class="mgrid">`+DAYS.map(x=>`<div class="dh">${x.slice(0,3)}</div>`).join("");
     while(d<=last||(d.getDay()+6)%7!==0){const dstr=ds(d);const out=d.getMonth()!==m;
-      h+=`<div class="mcell${out?" out":""}${dstr===today?" today":""}" data-d="${dstr}"><button type="button" class="dn" data-go="${dstr}" title="Ouvrir cette journée">${d.getDate()}</button>${evOnDay(dstr).map(e=>evChip(e,dstr)).join("")}</div>`;
+      h+=`<div class="mcell${out?" out":""}${dstr===today?" today":""}" data-d="${dstr}"><button type="button" class="dn" data-go="${dstr}" title="Ouvrir cette journée">${d.getDate()}</button>${evOnDay(dstr).map(e=>evChip(e,dstr)).join("")}${absOn(dstr).map(a=>`<button type="button" class="evc absc" data-abs="${esc(a.id)}" title="${esc(a.who)} absent·e : ${esc(a.type)}${a.note?" · "+esc(a.note):""}">🚫 ${esc(a.who)} · ${esc(a.type)}</button>`).join("")}</div>`;
       d=addDays(d,1);if(d>last&&(d.getDay()+6)%7===0)break}
     h+=`</div>`;const a0=ds(first),b0=ds(last);const ml=EV.filter(e=>e.from&&e.from<=b0&&(e.to||e.from)>=a0).sort((p,q)=>p.from.localeCompare(q.from));
     h+=`<div class="mlist">${ml.map(e=>{const multi=e.to&&e.to!==e.from;return `<button type="button" class="evc" style="--ec:${evColor(e)}" data-ev="${esc(e.id)}"><b>${fmtD(e.from)}${multi?"–"+fmtD(e.to):""}</b> ${esc(e.title||"Événement")}</button>`}).join("")}</div>`}
@@ -1295,6 +1369,7 @@ function openStats(){const R=stCompute();const {a,b,nDays,H}=R;const weeks=nDays
    catch(err){toast("Le fichier n'a pas pu être créé")}
    btn.disabled=false;btn.textContent="Télécharger (Excel)"};
 }
+document.getElementById("absBtn").onclick=()=>{openAbsences._draft=null;openAbsences(null)};
 document.getElementById("statsBtn").onclick=()=>{if(!document.body.classList.contains("admin"))return;openStats()};
 document.getElementById("migBtn").onclick=async e=>{const b=e.currentTarget;if(!DB)return toast("Base non connectée");b.disabled=true;b.textContent="Préparation…";
   try{const dl=window.localDL;if(!dl)throw new Error("téléchargement indisponible");
