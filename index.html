@@ -557,9 +557,9 @@ function render(){if(calMode)renderCal();
         const top=(c.start-START)/STEP, hgt=c.dur/STEP;
         const rec=!c.until||c.until!==c.from;
         const extra=group==="infra"?(c.coach?" · "+esc(c.coach):""):" · "+esc(infraName(c.infra));
-        const ab=absAt(c.coach,dstr,c.start,c.start+c.dur);h+=`<button class="course k-${c.kind}${over?" over":""}${ab?" absent":""}" data-id="${c.id}" data-date="${dstr}" style="top:calc(${top} * var(--row) + 1px);height:calc(${hgt} * var(--row) - 2px);left:calc(${o*25}% + 2px);width:calc(${c.occ*25}% - 4px)" title="${esc(courseLabel(c))} · ${hm(c.start)}–${hm(c.start+c.dur)} · ${esc(infraName(c.infra))} · ${en.length}/${c.cap} inscrits${en.length?" ("+esc(en.map(p=>p.name).join(", "))+")":""}${c.coach?" · "+esc(c.coach):""}${over?(group==="infra"?" · CONFLIT de surface":" · CONFLIT : moniteur déjà pris"):""}${ab?" · MONITEUR ABSENT ("+esc(ab.type)+")":""}">
+        const ab=absAt(c.coach,dstr,c.start,c.start+c.dur);h+=`<button class="course k-${c.kind}${over?" over":""}${ab?" absent":""}${c.prov?" prov":""}" data-id="${c.id}" data-date="${dstr}" style="top:calc(${top} * var(--row) + 1px);height:calc(${hgt} * var(--row) - 2px);left:calc(${o*25}% + 2px);width:calc(${c.occ*25}% - 4px)" title="${esc(courseLabel(c))} · ${hm(c.start)}–${hm(c.start+c.dur)} · ${esc(infraName(c.infra))} · ${en.length}/${c.cap} inscrits${en.length?" ("+esc(en.map(p=>p.name).join(", "))+")":""}${c.coach?" · "+esc(c.coach):""}${over?(group==="infra"?" · CONFLIT de surface":" · CONFLIT : moniteur déjà pris"):""}${ab?" · MONITEUR ABSENT ("+esc(ab.type)+")":""}">
           ${rec?'<span class="rec" aria-hidden="true">↻</span>':""}${ab?`<span class="absw">⚠ ${esc(c.coach)} absent·e</span>`:""}
-          <span class="n">${esc(courseLabel(c))}</span>
+          ${c.prov?`<span class="provb">⏳ Provisoire</span>`:""}<span class="n">${esc(courseLabel(c))}</span>
           ${c.kind==="location"?`<span class="t">${hm(c.start)}–${hm(c.start+c.dur)}${hgt<2?" · "+esc(c.title):""}</span>${hgt>=2?`<span class="m"><b>${esc(c.title)}</b></span>${group==="coach"?`<span class="m">${esc(infraName(c.infra))}</span>`:""}`:""}`:`<span class="t">${hm(c.start)}–${hm(c.start+c.dur)}${hgt<2?" · "+en.length+"/"+c.cap:""}</span>
           ${hgt>=2?`<span class="m">${en.length}/${c.cap}${c.pub==="Poneys"?" · Poneys":""}${extra}</span>${who?`<span class="m"><b>${esc(who)}</b></span>`:""}`:""}`}
         </button>`;
@@ -632,6 +632,7 @@ function drawForm(err){
       ${isEdit?"":`<div class="field full"><span class="lbl">Répétition</span><div class="chips" id="repChips"><button type="button" data-r="1" aria-pressed="${d.repeat}">Chaque semaine</button><button type="button" data-r="0" aria-pressed="${!d.repeat}">Cette date seulement</button></div></div>`}
       ${isEdit&&recurring?`<div class="field full"><span class="lbl">Appliquer à</span><div class="chips" id="scopeChips"><button type="button" data-s="all" aria-pressed="${editCtx.scope==="all"}">Toute la série</button><button type="button" data-s="one" aria-pressed="${editCtx.scope==="one"}">Ce ${DAYS[d.day].toLowerCase()} seulement</button><button type="button" data-s="next" aria-pressed="${editCtx.scope==="next"}">À partir de ce jour</button></div></div>`:""}
       ${(!isEdit&&d.repeat)||(recurring&&editCtx.scope!=="one")?`<div class="field full"><label for="fUntil">Fin de la récurrence (facultatif)</label><input id="fUntil" type="date" min="${isEdit&&editCtx.scope==="all"?editCtx.orig.from:editCtx.date}" value="${esc(d.untilInput||"")}"><span class="sub" style="font-size:13px;margin:0">Date du dernier cours de la série. Laissez vide pour répéter sans fin.</span></div>`:""}
+      <div class="field full"><span class="lbl">Statut</span><div class="chips" id="provChips"><button type="button" data-v="0" aria-pressed="${!d.prov}">Confirmé</button><button type="button" data-v="1" aria-pressed="${!!d.prov}">⏳ Provisoire – proposé, pas encore accepté</button></div>${d.prov?`<span class="sub" style="font-size:13px;margin:4px 0 0">Le créneau reste réservé dans le planning (surface et moniteur), mais le cours n'apparaît ni dans la Liste écurie ni dans les statistiques tant qu'il n'est pas confirmé.</span>`:""}</div>
       ${err?`<div class="err full" role="alert">${err}</div>`:""}
     </form>
     <div id="confirmZone"></div>
@@ -644,6 +645,7 @@ function drawForm(err){
   const sync=()=>{d.title=g("fName").value;d.level=g("fLevel").value;d.start=+g("fStart").value;d.dur=+g("fDur").value;d.infra=g("fInfra").value;d.occ=+g("fOcc").value;d.cap=+g("fCap").value;d.pub=g("fPub").value;d.coach=g("fCoach").value;d.note=g("fNote").value;const u=g("fUntil");if(u)d.untilInput=u.value};
   const dc=g("discChips"); if(dc)dc.onclick=e=>{const b=e.target.closest("button");if(!b)return;sync();d.disc=b.dataset.d;drawForm()};
   const zc=g("sizeChips"); if(zc)zc.onclick=e=>{const b=e.target.closest("button");if(!b)return;sync();d.cap=b.dataset.n==="semi"?((+d.cap||1)>1?d.cap:2):1;drawForm()};
+  const pvc=g("provChips"); if(pvc)pvc.onclick=e=>{const b=e.target.closest("button");if(!b)return;sync();d.prov=b.dataset.v==="1";drawForm()};
   const pbc=g("pubChips"); if(pbc)pbc.onclick=e=>{const b=e.target.closest("button");if(!b)return;sync();d.pub=b.dataset.p;drawForm()};
   g("kindChips").onclick=e=>{const b=e.target.closest("button");if(!b)return;sync();const old=KINDS.find(k=>k[0]===d.kind)[1];d.kind=b.dataset.k;
     const auto=["Groupe dressage","Groupe saut","Leçon privée","Longe / poney","Longe","Évaluation","Autre",""];
@@ -854,7 +856,7 @@ async function buildDayWorkbook(dstr,wd){
   ws.mergeCells("A1:F1");const t=ws.getCell("A1");t.value=title;t.font=font({size:18,bold:true});t.alignment={horizontal:"center",vertical:"middle"};t.border=box;ws.getRow(1).height=24;
   ["Heure","Cavalier/ère","Cheval","Activité","Lieu","Ecuyer/ère"].forEach((h,i)=>{const c=ws.getRow(2).getCell(i+1);c.value=h;c.font=font({bold:true});c.border={...box,bottom:{style:"medium"}};c.alignment=i>=3?{vertical:"middle",horizontal:"center"}:{vertical:"middle"}});
   ws.views=[{state:"frozen",ySplit:2}];
-  const list=coursesOn(dstr,wd).sort((a,b)=>a.start-b.start||a.infra.localeCompare(b.infra));
+  const list=coursesOn(dstr,wd).filter(c=>!c.prov).sort((a,b)=>a.start-b.start||a.infra.localeCompare(b.infra));
   let r=3;
   for(const c of list){
     const en=S.enrol[ek(c.id,dstr)]||[];const n=Math.max(1,en.length);const r2=r+n-1;
@@ -891,7 +893,7 @@ function openExport(msg){
   const def=view==="day"?dayIdx:((new Date().getDay()+6)%7);
   const cur=(msg!==undefined&&xSel!=null)?xSel:def; xSel=cur;
   const dstr0=ds(addDays(week,cur));
-  const list=coursesOn(dstr0,cur).sort((a,b)=>a.start-b.start||a.infra.localeCompare(b.infra));
+  const list=coursesOn(dstr0,cur).filter(c=>!c.prov).sort((a,b)=>a.start-b.start||a.infra.localeCompare(b.infra));
   const MOISx=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
   const dX=addDays(week,cur);const titleX=`${DAYS[cur].toLowerCase()} ${dX.getDate()} ${MOISx[dX.getMonth()]} ${dX.getFullYear()}`;
   let rows="";
@@ -966,6 +968,7 @@ function openExport(msg){
 
 let EV=[];
 let ABS=[];
+(function(){const st=document.createElement("style");st.textContent=`.course.prov{opacity:.78;border-style:dashed!important;border-width:2px!important;background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 6px,transparent 6px 12px)!important}.provb{display:block;font:700 10px var(--f-body);color:#92400e;line-height:1.2;letter-spacing:.02em}`;document.head.appendChild(st)})();
 const ABS_TYPES=["Congé","Vacances","Concours","École","Formation","Maladie","Autre"];
 const ABS_COL={"Congé":"#6b7280","Vacances":"#0e7490","Concours":"#9a3412","École":"#6d28d9","Formation":"#4d7c0f","Maladie":"#b91c1c","Autre":"#475569"};
 const absOn=dstr=>ABS.filter(a=>a.from&&a.from<=dstr&&(a.to||a.from)>=dstr).sort((x,y)=>String(x.who).localeCompare(String(y.who)));
@@ -1317,7 +1320,7 @@ function stRange(){const r=parse(STQ.ref);let a,b;
 function stShift(n){const r=parse(STQ.ref);if(STQ.mode==="jour")STQ.ref=ds(addDays(r,n));else if(STQ.mode==="semaine")STQ.ref=ds(addDays(r,7*n));else if(STQ.mode==="mois")STQ.ref=ds(new Date(r.getFullYear(),r.getMonth()+n,1));else if(STQ.mode==="annee")STQ.ref=ds(new Date(r.getFullYear()+n,0,1))}
 function stCompute(){const [a,b]=stRange();const H={};let nDays=0;
   for(let d=new Date(a);d<=b;d=addDays(d,1)){nDays++;const dstr=ds(d),wd=(d.getDay()+6)%7;const day={};
-    for(const c of coursesOn(dstr,wd)){for(const p of (S.enrol[ek(c.id,dstr)]||[])){if(!p||p.cancel)continue;const h=canonHorse(p.horse);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=(+c.dur||0);day[h][1]++;if(isJump(c))day[h][2]+=(+c.dur||0)}}
+    for(const c of coursesOn(dstr,wd)){if(c.prov)continue;for(const p of (S.enrol[ek(c.id,dstr)]||[])){if(!p||p.cancel)continue;const h=canonHorse(p.horse);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=(+c.dur||0);day[h][1]++;if(isJump(c))day[h][2]+=(+c.dur||0)}}
     for(const s of evSlotsOn(dstr)){for(const hr of (s.horses||[])){const h=canonHorse(hr);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=s.dur;day[h][1]++}}
     for(const h in day){const x=H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0};x.tot+=day[h][0];x.sj+=day[h][2];x.n+=day[h][1];x.days++;if(day[h][0]>x.max)x.max=day[h][0]}}
   [...PONEYS,...CHEVAUX].forEach(h=>H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0});
