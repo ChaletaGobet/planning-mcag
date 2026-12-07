@@ -1329,6 +1329,9 @@ document.getElementById("settingsBtn").onclick=openSettings;
 document.getElementById("clientsBtn").onclick=()=>openClients();
 document.getElementById("exportBtn").onclick=()=>openExport();
 (function(){const st=document.createElement("style");st.textContent=`#statsBtn{display:none}body.admin #statsBtn{display:inline-flex}.sttab{border-collapse:collapse;width:100%;font-size:13px}.sttab th,.sttab td{padding:4px 6px;border-bottom:1px solid var(--line,#ddd);text-align:right;white-space:nowrap}.sttab th{cursor:pointer;font-weight:600;position:sticky;top:0;background:var(--panel,#fff)}.sttab th:first-child,.sttab td:first-child{text-align:left}.sttab tr.sec td{font-weight:700;text-align:left;background:rgba(0,0,0,.04)}.sttab tr.tot td{font-weight:700;border-top:2px solid currentColor}.stbar{display:inline-block;height:8px;border-radius:2px;background:#2f5d46;vertical-align:middle;margin-right:6px}.strow{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.strow .field{margin:0}`;document.head.appendChild(st)})();
+let RDT={},RDT_OK=false;
+function rdtLoad(){if(RDT_OK||!DB)return;RDT_OK=true;try{DB.collection("rendement").onSnapshot(s=>{RDT={};s.docs.forEach(d=>{RDT[d.id]=(d.data().rows)||[]});if(!modal.hidden&&document.getElementById("stT")&&!document.querySelector("#stImp[disabled]"))openStats()},()=>{RDT_OK=false})}catch(x){RDT_OK=false}}
+const stM=v=>v?"CHF "+Math.round(v).toLocaleString("fr-CH"):"–";
 let STQ={mode:"mois",ref:ds(new Date()),from:"",to:"",grp:"tous",sort:"tot"};
 function stRange(){const r=parse(STQ.ref);let a,b;
   if(STQ.mode==="jour"){a=b=r}else if(STQ.mode==="semaine"){a=monday(r);b=addDays(a,6)}
@@ -1340,12 +1343,16 @@ function stShift(n){const r=parse(STQ.ref);if(STQ.mode==="jour")STQ.ref=ds(addDa
 function stCompute(){const [a,b]=stRange();const H={};let nDays=0;
   for(let d=new Date(a);d<=b;d=addDays(d,1)){nDays++;const dstr=ds(d),wd=(d.getDay()+6)%7;const day={};
     for(const c of coursesOn(dstr,wd)){if(c.prov)continue;for(const p of (S.enrol[ek(c.id,dstr)]||[])){if(!p||p.cancel)continue;const h=canonHorse(p.horse);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=(+c.dur||0);day[h][1]++;if(isJump(c))day[h][2]+=(+c.dur||0)}}
-    for(const s of evSlotsOn(dstr)){for(const hr of (s.horses||[])){const h=canonHorse(hr);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=s.dur;day[h][1]++}}
-    for(const h in day){const x=H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0};x.tot+=day[h][0];x.sj+=day[h][2];x.n+=day[h][1];x.days++;if(day[h][0]>x.max)x.max=day[h][0]}}
+    for(const s of evSlotsOn(dstr)){if(/^cie[-_]/i.test(String(s.evId||""))||/^\s*CIE\b/i.test(String(s.title||"")))continue;for(const hr of (s.horses||[])){const h=canonHorse(hr);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=s.dur;day[h][1]++}}
+    for(const h in day){const x=H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0};x.tot+=day[h][0];if(RDT[dstr])x.totm=(x.totm||0)+day[h][0];x.sj+=day[h][2];x.n+=day[h][1];x.days++;if(day[h][0]>x.max)x.max=day[h][0]}}
   [...PONEYS,...CHEVAUX].forEach(h=>H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0});
-  return {a,b,nDays,H}}
+  let rdDays=0,rdFirst="",rdLast="";for(const k in RDT){if(!rdFirst||k<rdFirst)rdFirst=k;if(k>rdLast)rdLast=k}
+  for(let d=new Date(a);d<=b;d=addDays(d,1)){const rows=RDT[ds(d)];if(!rows)continue;rdDays++;
+    for(const r of rows){const nm=String(r.k||"").trim();if(!nm||/non not|priv|absent/i.test(nm))continue;const h=canonHorse(nm)||nm;if(h===PRIVE)continue;
+      const x=H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0};x.chf=(x.chf||0)+(+r.chf||0);x.att=(x.att||0)+(+r.att||0);x.cps=(x.cps||0)+(+r.cps||0)}}
+  return {a,b,nDays,H,rdDays,rdFirst,rdLast}}
 const stH=m=>{m=Math.round(m);return Math.floor(m/60)+"h"+pad(m%60)};
-function openStats(){const R=stCompute();const {a,b,nDays,H}=R;const weeks=nDays/7;
+function openStats(){rdtLoad();const R=stCompute();const {a,b,nDays,H,rdDays,rdFirst,rdLast}=R;const weeks=nDays/7;
   const MO=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
   const fmt=d=>pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear();
   const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);const rng=" · du "+DAYS[(a.getDay()+6)%7].toLowerCase()+" "+fmt(a)+" au "+DAYS[(b.getDay()+6)%7].toLowerCase()+" "+fmt(b)+" ("+nDays+" jours)";
@@ -1355,19 +1362,20 @@ function openStats(){const R=stCompute();const {a,b,nDays,H}=R;const weeks=nDays
   const pick=STQ.mode==="mois"?`<div class="field"><label for="stMo">Mois</label><select id="stMo">${MO.map((m,i)=>`<option value="${i}"${i===rf.getMonth()?" selected":""}>${cap(m)}</option>`).join("")}</select></div><div class="field"><label for="stY">Année</label><select id="stY">${YRS.map(y=>`<option${y===rf.getFullYear()?" selected":""}>${y}</option>`).join("")}</select></div>`
     :STQ.mode==="annee"?`<div class="field"><label for="stY">Année</label><select id="stY">${YRS.map(y=>`<option${y===rf.getFullYear()?" selected":""}>${y}</option>`).join("")}</select></div>`
     :`<div class="field"><label for="stR">${STQ.mode==="semaine"?"Un jour de la semaine voulue":"Jour"}</label><input type="date" id="stR" value="${STQ.ref}"></div>`;
-  const cols=[["nom","Cheval"],["tot","Total"],["sj","Dont saut"],["n","Reprises"],["days","Jours travaillés"],["pj","Moy. / jour travaillé"],["pd","Moy. / jour"],["pw","Moy. / semaine"],["max","Max sur 1 jour"]];
-  const val=(h,k)=>{const x=H[h];return k==="pj"?(x.days?x.tot/x.days:0):k==="pd"?x.tot/nDays:k==="pw"?x.tot/weeks:x[k]};
+  const cols=[["nom","Cheval"],["tot","Total"],["sj","Dont saut"],["n","Reprises"],["days","Jours travaillés"],["pj","Moy. / jour travaillé"],["pd","Moy. / jour"],["pw","Moy. / semaine"],["max","Max sur 1 jour"],["chf","CHF encaissés"],["att","CHF en attente"],["ph","CHF / heure"]];
+  const val=(h,k)=>{const x=H[h];if(k==="chf")return x.chf||0;if(k==="att")return x.att||0;if(k==="ph")return x.totm&&x.chf?x.chf/(x.totm/60):0;return k==="pj"?(x.days?x.tot/x.days:0):k==="pd"?x.tot/nDays:k==="pw"?x.tot/weeks:x[k]};
   const maxTot=Math.max(1,...Object.values(H).map(x=>x.tot));
-  const cell=(h,k)=>{const v=val(h,k);return k==="n"||k==="days"?v:stH(v)};
+  const cell=(h,k)=>{const v=val(h,k);if(k==="chf"||k==="att"||k==="ph")return stM(v);return k==="n"||k==="days"?v:stH(v)};
   const row=h=>`<tr><td>${esc(h)}</td><td><span class="stbar" style="width:${Math.round(H[h].tot/maxTot*60)}px"></span>${stH(H[h].tot)}</td>${cols.slice(2).map(([k])=>`<td>${cell(h,k)}</td>`).join("")}</tr>`;
   const sorted=list=>[...list].sort((x,y)=>STQ.sort==="nom"?x.localeCompare(y):val(y,STQ.sort)-val(x,STQ.sort));
   const others=Object.keys(H).filter(h=>!PONEYS.includes(h)&&!CHEVAUX.includes(h));
   const groups=[["Poneys",PONEYS],["Chevaux",CHEVAUX],["Autres noms",others]].filter(([t])=>STQ.grp==="tous"||(STQ.grp==="poneys"&&t==="Poneys")||(STQ.grp==="chevaux"&&t==="Chevaux"));
-  const tot=list=>{const s={tot:0,sj:0,n:0};list.forEach(h=>{s.tot+=H[h].tot;s.sj+=H[h].sj;s.n+=H[h].n});const act=list.filter(h=>H[h].tot).length;return `<tr class="tot"><td>Total ${list.length} (${act} au travail)</td><td>${stH(s.tot)}</td><td>${stH(s.sj)}</td><td>${s.n}</td><td></td><td></td><td>${stH(act?s.tot/nDays/act:0)} / cheval</td><td>${stH(act?s.tot/weeks/act:0)} / cheval</td><td></td></tr>`};
-  let body="";groups.forEach(([t,list])=>{if(!list.length)return;body+=`<tr class="sec"><td colspan="9">${t}</td></tr>`+sorted(list).map(row).join("")+tot(list)});
+  const tot=list=>{const s={tot:0,sj:0,n:0};list.forEach(h=>{s.tot+=H[h].tot;s.sj+=H[h].sj;s.n+=H[h].n});const act=list.filter(h=>H[h].tot).length;return `<tr class="tot"><td>Total ${list.length} (${act} au travail)</td><td>${stH(s.tot)}</td><td>${stH(s.sj)}</td><td>${s.n}</td><td></td><td></td><td>${stH(act?s.tot/nDays/act:0)} / cheval</td><td>${stH(act?s.tot/weeks/act:0)} / cheval</td><td></td><td>${stM(list.reduce((t,h)=>t+(H[h].chf||0),0))}</td><td>${stM(list.reduce((t,h)=>t+(H[h].att||0),0))}</td><td>${(()=>{const c=list.reduce((t,h)=>t+(H[h].chf||0),0),m=list.reduce((t,h)=>t+(H[h].chf?(H[h].totm||0):0),0);return stM(m?c/(m/60):0)})()}</td></tr>`};
+  let body="";groups.forEach(([t,list])=>{if(!list.length)return;body+=`<tr class="sec"><td colspan="12">${t}</td></tr>`+sorted(list).map(row).join("")+tot(list)});
   modal.innerHTML=`<div class="panel" style="max-width:min(1100px,96vw);width:96vw" role="dialog" aria-modal="true" aria-labelledby="stT">
    <h2 id="stT">Statistiques d'utilisation des chevaux</h2>
-   <p class="ctx">Calculé sur les inscriptions du planning (cours et événements), sans les cavaliers annulés ni les chevaux privés. « Moy. / jour » divise par tous les jours de la période (${nDays}).</p>
+   <p class="ctx">Calculé sur les inscriptions du planning (cours et événements), sans les cavaliers annulés ni les chevaux privés. « Moy. / jour » divise par tous les jours de la période (${nDays}). Les cours interentreprises (CIE) ne sont pas comptés.</p>
+   <p class="ctx" style="margin-top:-4px">💰 <b>Argent</b> : vrais montants du site (tarif payé par le cavalier, sans les majorations Benoit/Mélody), relevés chaque soir dans « Rendement chevaux.xlsx » ${rdFirst?`· disponibles du ${fmt(parse(rdFirst))} au ${fmt(parse(rdLast))} · <b>${rdDays} jour(s)</b> de cette période ont des montants`:"· aucun montant importé pour l'instant"}. « CHF / heure » = CHF encaissés ÷ heures de travail de ces jours-là. <button class="btn" id="stImp" type="button" style="padding:2px 10px;font-size:13px">Importer Rendement chevaux.xlsx</button><input type="file" id="stImpF" accept=".xlsx" hidden></p>
    <div class="strow">
     <div class="field"><label for="stM">Période</label><select id="stM">${[["jour","Jour"],["semaine","Semaine"],["mois","Mois"],["annee","Année"],["perso","Dates choisies"]].map(([v,t])=>`<option value="${v}"${STQ.mode===v?" selected":""}>${t}</option>`).join("")}</select></div>
     ${STQ.mode==="perso"?`<div class="field"><label for="stF">Du</label><input type="date" id="stF" value="${ds(a)}"></div><div class="field"><label for="stTo">Au</label><input type="date" id="stTo" value="${ds(b)}"></div>`:`${pick}<button class="btn" id="stP" type="button" title="${PER[0]}" aria-label="${PER[0]}">◀</button><button class="btn" id="stN" type="button" title="${PER[1]}" aria-label="${PER[1]}">▶</button>`}
@@ -1384,15 +1392,26 @@ function openStats(){const R=stCompute();const {a,b,nDays,H}=R;const weeks=nDays
   if(g("stP")){g("stP").onclick=()=>{stShift(-1);openStats()};g("stN").onclick=()=>{stShift(1);openStats()}}
   if(g("stF")){g("stF").onchange=e=>{STQ.from=e.target.value;openStats()};g("stTo").onchange=e=>{STQ.to=e.target.value;openStats()}}
   modal.querySelectorAll(".sttab th").forEach(th=>th.onclick=()=>{STQ.sort=th.dataset.k;openStats()});
+  g("stImp").onclick=()=>g("stImpF").click();
+  g("stImpF").onchange=async ev=>{const f=ev.target.files[0];if(!f)return;const bt=g("stImp");bt.disabled=true;bt.textContent="Import…";
+    try{const ExcelJS=await loadExcel();const wb=new ExcelJS.Workbook();await wb.xlsx.load(await f.arrayBuffer());const ws=wb.getWorksheet("Détail");if(!ws)throw new Error("Onglet « Détail » introuvable");
+      const vv=c=>{const v=c.value;return v&&typeof v==="object"&&!(v instanceof Date)?(v.result!==undefined?v.result:(v.richText?v.richText.map(t=>t.text).join(""):v.text)):v};
+      const D={};ws.eachRow((row,i)=>{if(i<2)return;const dv=vv(row.getCell(1));if(!(dv instanceof Date))return;const d=dv.getUTCFullYear()+"-"+pad(dv.getUTCMonth()+1)+"-"+pad(dv.getUTCDate());
+        const k=String(vv(row.getCell(10))||"").trim();if(!k)return;const cp=+vv(row.getCell(11))||0,chf=+vv(row.getCell(12))||0,ok=String(vv(row.getCell(13))||"").toUpperCase()==="OUI";
+        const m=(D[d]=D[d]||{});const x=m[k]=m[k]||{k,chf:0,att:0,cps:0,n:0};x.n++;if(ok){x.chf+=chf;x.cps+=cp}else x.att+=chf});
+      const days=Object.keys(D).sort();if(!days.length)throw new Error("Aucune ligne datée");
+      for(const d of days){const rows=Object.values(D[d]);await DB.collection("rendement").doc(d).set({rows,maj:new Date().toISOString()});RDT[d]=rows}
+      toast(days.length+" jour(s) importé(s), du "+fmtD(days[0])+" au "+fmtD(days[days.length-1]));openStats()}
+    catch(x){toast("Import impossible : "+((x&&(x.message||x.code))||"erreur"));bt.disabled=false;bt.textContent="Importer Rendement chevaux.xlsx"}};
   g("stClose").onclick=close;
   g("stX").onclick=async e=>{const btn=e.currentTarget;btn.disabled=true;btn.textContent="Préparation…";
    try{const ExcelJS=await loadExcel();const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet("Statistiques");
-    ws.columns=[{width:22},{width:12},{width:12},{width:10},{width:16},{width:20},{width:12},{width:16},{width:15}];
+    ws.columns=[{width:22},{width:12},{width:12},{width:10},{width:16},{width:20},{width:12},{width:16},{width:15},{width:15},{width:15},{width:13}];
     ws.addRow(["Utilisation des chevaux – "+lbl]).font={bold:true,size:14};ws.addRow([]);
     const hr=ws.addRow(cols.map(c=>c[1]));hr.font={bold:true};
     const asH=m=>m/1440;
     groups.forEach(([t,list])=>{if(!list.length)return;const r=ws.addRow([t]);r.font={bold:true};
-     sorted(list).forEach(h=>{const r=ws.addRow([h,asH(H[h].tot),asH(H[h].sj),H[h].n,H[h].days,asH(val(h,"pj")),asH(val(h,"pd")),asH(val(h,"pw")),asH(H[h].max)]);[2,3,6,7,8,9].forEach(i=>r.getCell(i).numFmt="[h]:mm")})});
+     sorted(list).forEach(h=>{const r=ws.addRow([h,asH(H[h].tot),asH(H[h].sj),H[h].n,H[h].days,asH(val(h,"pj")),asH(val(h,"pd")),asH(val(h,"pw")),asH(H[h].max),val(h,"chf"),val(h,"att"),val(h,"ph")]);[2,3,6,7,8,9].forEach(i=>r.getCell(i).numFmt="[h]:mm");[10,11,12].forEach(i=>r.getCell(i).numFmt="#,##0.00")})});
     const buf=await wb.xlsx.writeBuffer();const name="statistiques-chevaux-"+ds(a)+"_"+ds(b)+".xlsx";
     await window.localDL.save({filename:name,data:new Blob([buf])});toast(name+" enregistré")}
    catch(err){toast("Le fichier n'a pas pu être créé")}
