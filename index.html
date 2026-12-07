@@ -1330,6 +1330,7 @@ document.getElementById("clientsBtn").onclick=()=>openClients();
 document.getElementById("exportBtn").onclick=()=>openExport();
 (function(){const st=document.createElement("style");st.textContent=`#statsBtn{display:none}body.admin #statsBtn{display:inline-flex}.sttab{border-collapse:collapse;width:100%;font-size:13px}.sttab th,.sttab td{padding:4px 6px;border-bottom:1px solid var(--line,#ddd);text-align:right;white-space:nowrap}.sttab th{cursor:pointer;font-weight:600;position:sticky;top:0;background:var(--panel,#fff)}.sttab th:first-child,.sttab td:first-child{text-align:left}.sttab tr.sec td{font-weight:700;text-align:left;background:rgba(0,0,0,.04)}.sttab tr.tot td{font-weight:700;border-top:2px solid currentColor}.stbar{display:inline-block;height:8px;border-radius:2px;background:#2f5d46;vertical-align:middle;margin-right:6px}.strow{display:flex;flex-wrap:wrap;gap:8px;align-items:end}.strow .field{margin:0}`;document.head.appendChild(st)})();
 let RDT={},RDT_OK=false;
+(function(){const st=document.createElement("style");st.textContent=`.sttotm{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin:0 0 10px;padding:10px 14px;border-radius:10px;background:#eef5f0;border:1px solid #cfe2d6;font-size:14px}.sttotm b{font-size:22px;color:#1f4d36}.sttotm b.w{font-size:17px;color:#92400e}.sttotm small{flex-basis:100%;color:var(--muted);font-size:12px}`;document.head.appendChild(st)})();
 function rdtLoad(){if(RDT_OK||!DB)return;RDT_OK=true;try{DB.collection("rendement").onSnapshot(s=>{RDT={};s.docs.forEach(d=>{RDT[d.id]=(d.data().rows)||[]});if(!modal.hidden&&document.getElementById("stT")&&!document.querySelector("#stImp[disabled]"))openStats()},()=>{RDT_OK=false})}catch(x){RDT_OK=false}}
 const stM=v=>v?"CHF "+Math.round(v).toLocaleString("fr-CH"):"–";
 let STQ={mode:"mois",ref:ds(new Date()),from:"",to:"",grp:"tous",sort:"tot"};
@@ -1346,13 +1347,13 @@ function stCompute(){const [a,b]=stRange();const H={};let nDays=0;
     for(const s of evSlotsOn(dstr)){if(/^cie[-_]/i.test(String(s.evId||""))||/^\s*CIE\b/i.test(String(s.title||"")))continue;for(const hr of (s.horses||[])){const h=canonHorse(hr);if(!h||h===PRIVE)continue;(day[h]=day[h]||[0,0,0]);day[h][0]+=s.dur;day[h][1]++}}
     for(const h in day){const x=H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0};x.tot+=day[h][0];if(RDT[dstr])x.totm=(x.totm||0)+day[h][0];x.sj+=day[h][2];x.n+=day[h][1];x.days++;if(day[h][0]>x.max)x.max=day[h][0]}}
   [...PONEYS,...CHEVAUX].forEach(h=>H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0});
-  let rdDays=0,rdFirst="",rdLast="";for(const k in RDT){if(!rdFirst||k<rdFirst)rdFirst=k;if(k>rdLast)rdLast=k}
+  let rdDays=0,rdFirst="",rdLast="";const T={c:0,w:0,cp:0};for(const k in RDT){if(!rdFirst||k<rdFirst)rdFirst=k;if(k>rdLast)rdLast=k}
   for(let d=new Date(a);d<=b;d=addDays(d,1)){const rows=RDT[ds(d)];if(!rows)continue;rdDays++;
-    for(const r of rows){const nm=String(r.k||"").trim();if(!nm||/non not|priv|absent/i.test(nm))continue;const h=canonHorse(nm)||nm;if(h===PRIVE)continue;
+    for(const r of rows){T.c+=(+r.chf||0);T.w+=(+r.att||0);T.cp+=(+r.cps||0);const nm=String(r.k||"").trim();if(!nm||/non not|priv|absent/i.test(nm))continue;const h=canonHorse(nm)||nm;if(h===PRIVE)continue;
       const x=H[h]=H[h]||{tot:0,sj:0,n:0,days:0,max:0};x.chf=(x.chf||0)+(+r.chf||0);x.att=(x.att||0)+(+r.att||0);x.cps=(x.cps||0)+(+r.cps||0)}}
-  return {a,b,nDays,H,rdDays,rdFirst,rdLast}}
+  return {a,b,nDays,H,rdDays,rdFirst,rdLast,T}}
 const stH=m=>{m=Math.round(m);return Math.floor(m/60)+"h"+pad(m%60)};
-function openStats(){rdtLoad();const R=stCompute();const {a,b,nDays,H,rdDays,rdFirst,rdLast}=R;const weeks=nDays/7;
+function openStats(){rdtLoad();const R=stCompute();const {a,b,nDays,H,rdDays,rdFirst,rdLast,T}=R;const weeks=nDays/7;
   const MO=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
   const fmt=d=>pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear();
   const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);const rng=" · du "+DAYS[(a.getDay()+6)%7].toLowerCase()+" "+fmt(a)+" au "+DAYS[(b.getDay()+6)%7].toLowerCase()+" "+fmt(b)+" ("+nDays+" jours)";
@@ -1382,6 +1383,8 @@ function openStats(){rdtLoad();const R=stCompute();const {a,b,nDays,H,rdDays,rdF
     <div class="field"><label for="stG">Afficher</label><select id="stG">${[["tous","Tous"],["poneys","Poneys"],["chevaux","Chevaux"]].map(([v,t])=>`<option value="${v}"${STQ.grp===v?" selected":""}>${t}</option>`).join("")}</select></div>
    </div>
    <h3 style="margin:12px 0 6px">${esc(lbl)}</h3>
+   ${(()=>{const c=T.c,w=T.w,cp=T.cp;
+     return `<div class="sttotm"><span>💰 Total de la période (tous les chevaux et poneys)</span><b>${stM(c)}</b><span>encaissés</span>${w?`<b class="w">${stM(w)}</b><span>en attente</span>`:""}${cp?`<span>· ${String(cp).replace(".",",")} coupons</span>`:""}${rdDays&&rdDays<nDays?`<small>montants disponibles pour ${rdDays} jour${rdDays>1?"s":""} sur ${nDays}</small>`:""}${!rdDays?`<small>aucun montant pour cette période (données depuis le 01.12.2026)</small>`:""}</div>`})()}
    <div style="overflow:auto;max-height:58vh"><table class="sttab"><thead><tr>${cols.map(([k,t])=>`<th data-k="${k}" title="Trier">${t}${STQ.sort===k?" ▾":""}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
    <div class="actions"><div class="r"><button class="btn" id="stClose" type="button">Fermer</button><button class="btn primary" id="stX" type="button">Télécharger (Excel)</button></div></div></div>`;
   modal.hidden=false;const g=id=>document.getElementById(id);
