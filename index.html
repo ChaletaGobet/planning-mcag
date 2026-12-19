@@ -1341,11 +1341,12 @@ let RDT={},RDT_OK=false;
 (function(){const st=document.createElement("style");st.textContent=`.sttotm{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;margin:0 0 10px;padding:10px 14px;border-radius:10px;background:#eef5f0;border:1px solid #cfe2d6;font-size:14px}.sttotm b{font-size:22px;color:#1f4d36}.sttotm b.w{font-size:17px;color:#92400e}.sttotm small{flex-basis:100%;color:var(--muted);font-size:12px}`;document.head.appendChild(st)})();
 function rdtLoad(){if(RDT_OK||!DB)return;RDT_OK=true;try{DB.collection("rendement").onSnapshot(s=>{RDT={};s.docs.forEach(d=>{RDT[d.id]=(d.data().rows)||[]});if(!modal.hidden&&document.getElementById("stT")&&!document.querySelector("#stImp[disabled]"))openStats()},()=>{RDT_OK=false})}catch(x){RDT_OK=false}}
 const stM=v=>v?"CHF "+Math.round(v).toLocaleString("fr-CH"):"–";
-let STQ={mode:"mois",ref:ds(new Date()),from:"",to:"",grp:"tous",sort:"tot"};
+let STQ={mode:"facture",ref:ds(new Date()),from:"",to:"",grp:"tous",sort:"tot"};
 function stRange(){const r=parse(STQ.ref);let a,b;
   if(STQ.mode==="jour"){a=b=r}else if(STQ.mode==="semaine"){a=monday(r);b=addDays(a,6)}
   else if(STQ.mode==="mois"){a=new Date(r.getFullYear(),r.getMonth(),1);b=new Date(r.getFullYear(),r.getMonth()+1,0)}
   else if(STQ.mode==="annee"){a=new Date(r.getFullYear(),0,1);b=new Date(r.getFullYear(),11,31)}
+  else if(STQ.mode==="facture"){const k=Object.keys(RDT).sort();if(k.length){a=parse(k[0]);b=parse(k[k.length-1])}else{a=new Date(r.getFullYear(),r.getMonth(),1);b=r}}
   else{a=parse(STQ.from||STQ.ref);b=parse(STQ.to||STQ.ref);if(b<a)[a,b]=[b,a]}
   return [a,b]}
 function stShift(n){const r=parse(STQ.ref);if(STQ.mode==="jour")STQ.ref=ds(addDays(r,n));else if(STQ.mode==="semaine")STQ.ref=ds(addDays(r,7*n));else if(STQ.mode==="mois")STQ.ref=ds(new Date(r.getFullYear(),r.getMonth()+n,1));else if(STQ.mode==="annee")STQ.ref=ds(new Date(r.getFullYear()+n,0,1))}
@@ -1365,34 +1366,34 @@ function openStats(){rdtLoad();const R=stCompute();const {a,b,nDays,H,rdDays,rdF
   const MO=["janvier","février","mars","avril","mai","juin","juillet","août","septembre","octobre","novembre","décembre"];
   const fmt=d=>pad(d.getDate())+"."+pad(d.getMonth()+1)+"."+d.getFullYear();
   const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);const rng=" · du "+DAYS[(a.getDay()+6)%7].toLowerCase()+" "+fmt(a)+" au "+DAYS[(b.getDay()+6)%7].toLowerCase()+" "+fmt(b)+" ("+nDays+" jours)";
-  const lbl=STQ.mode==="jour"?DAYS[(a.getDay()+6)%7]+" "+fmt(a):STQ.mode==="mois"?cap(MO[a.getMonth()])+" "+a.getFullYear()+rng:STQ.mode==="annee"?"Année "+a.getFullYear()+rng:STQ.mode==="semaine"?"Semaine"+rng:"Période"+rng;
+  const lbl=STQ.mode==="jour"?DAYS[(a.getDay()+6)%7]+" "+fmt(a):STQ.mode==="mois"?cap(MO[a.getMonth()])+" "+a.getFullYear()+rng:STQ.mode==="annee"?"Année "+a.getFullYear()+rng:STQ.mode==="semaine"?"Semaine"+rng:STQ.mode==="facture"?"Jours déjà facturés"+rng:"Période"+rng;
   const rf=parse(STQ.ref);const yNow=new Date().getFullYear();const YRS=[];for(let y=Math.min(2025,rf.getFullYear());y<=Math.max(yNow+1,rf.getFullYear());y++)YRS.push(y);
   const PER={jour:["Jour précédent","Jour suivant"],semaine:["Semaine précédente","Semaine suivante"],mois:["Mois précédent","Mois suivant"],annee:["Année précédente","Année suivante"]}[STQ.mode]||["",""];
   const pick=STQ.mode==="mois"?`<div class="field"><label for="stMo">Mois</label><select id="stMo">${MO.map((m,i)=>`<option value="${i}"${i===rf.getMonth()?" selected":""}>${cap(m)}</option>`).join("")}</select></div><div class="field"><label for="stY">Année</label><select id="stY">${YRS.map(y=>`<option${y===rf.getFullYear()?" selected":""}>${y}</option>`).join("")}</select></div>`
     :STQ.mode==="annee"?`<div class="field"><label for="stY">Année</label><select id="stY">${YRS.map(y=>`<option${y===rf.getFullYear()?" selected":""}>${y}</option>`).join("")}</select></div>`
     :`<div class="field"><label for="stR">${STQ.mode==="semaine"?"Un jour de la semaine voulue":"Jour"}</label><input type="date" id="stR" value="${STQ.ref}"></div>`;
-  const cols=[["nom","Cheval"],["tot","Total"],["sj","Dont saut"],["n","Reprises"],["days","Jours travaillés"],["pj","Moy. / jour travaillé"],["pd","Moy. / jour"],["pw","Moy. / semaine"],["max","Max sur 1 jour"],["chf","CHF encaissés"],["att","CHF en attente"],["ph","CHF / heure"]];
-  const val=(h,k)=>{const x=H[h];if(k==="chf")return x.chf||0;if(k==="att")return x.att||0;if(k==="ph")return x.totm&&x.chf?x.chf/(x.totm/60):0;return k==="pj"?(x.days?x.tot/x.days:0):k==="pd"?x.tot/nDays:k==="pw"?x.tot/weeks:x[k]};
+  const cols=[["nom","Cheval"],["tot","Total"],["sj","Dont saut"],["n","Reprises"],["days","Jours travaillés"],["pj","Moy. / jour travaillé"],["pd","Moy. / jour"],["pw","Moy. / semaine"],["max","Max sur 1 jour"],["cps","Coupons encaissés"],["chf","CHF encaissés"],["att","CHF en attente"],["ph","CHF / heure"]];
+  const val=(h,k)=>{const x=H[h];if(k==="chf")return x.chf||0;if(k==="cps")return x.cps||0;if(k==="att")return x.att||0;if(k==="ph")return x.totm&&x.chf?x.chf/(x.totm/60):0;return k==="pj"?(x.days?x.tot/x.days:0):k==="pd"?x.tot/nDays:k==="pw"?x.tot/weeks:x[k]};
   const maxTot=Math.max(1,...Object.values(H).map(x=>x.tot));
-  const cell=(h,k)=>{const v=val(h,k);if(k==="chf"||k==="att"||k==="ph")return stM(v);return k==="n"||k==="days"?v:stH(v)};
+  const cell=(h,k)=>{const v=val(h,k);if(k==="chf"||k==="att"||k==="ph")return stM(v);if(k==="cps")return v?String(Math.round(v*10)/10).replace(".",","):"–";return k==="n"||k==="days"?v:stH(v)};
   const row=h=>`<tr><td>${esc(h)}</td><td><span class="stbar" style="width:${Math.round(H[h].tot/maxTot*60)}px"></span>${stH(H[h].tot)}</td>${cols.slice(2).map(([k])=>`<td>${cell(h,k)}</td>`).join("")}</tr>`;
   const sorted=list=>[...list].sort((x,y)=>STQ.sort==="nom"?x.localeCompare(y):val(y,STQ.sort)-val(x,STQ.sort));
   const others=Object.keys(H).filter(h=>!PONEYS.includes(h)&&!CHEVAUX.includes(h));
   const groups=[["Poneys",PONEYS],["Chevaux",CHEVAUX],["Autres noms",others]].filter(([t])=>STQ.grp==="tous"||(STQ.grp==="poneys"&&t==="Poneys")||(STQ.grp==="chevaux"&&t==="Chevaux"));
-  const tot=list=>{const s={tot:0,sj:0,n:0};list.forEach(h=>{s.tot+=H[h].tot;s.sj+=H[h].sj;s.n+=H[h].n});const act=list.filter(h=>H[h].tot).length;return `<tr class="tot"><td>Total ${list.length} (${act} au travail)</td><td>${stH(s.tot)}</td><td>${stH(s.sj)}</td><td>${s.n}</td><td></td><td></td><td>${stH(act?s.tot/nDays/act:0)} / cheval</td><td>${stH(act?s.tot/weeks/act:0)} / cheval</td><td></td><td>${stM(list.reduce((t,h)=>t+(H[h].chf||0),0))}</td><td>${stM(list.reduce((t,h)=>t+(H[h].att||0),0))}</td><td>${(()=>{const c=list.reduce((t,h)=>t+(H[h].chf||0),0),m=list.reduce((t,h)=>t+(H[h].chf?(H[h].totm||0):0),0);return stM(m?c/(m/60):0)})()}</td></tr>`};
-  let body="";groups.forEach(([t,list])=>{if(!list.length)return;body+=`<tr class="sec"><td colspan="12">${t}</td></tr>`+sorted(list).map(row).join("")+tot(list)});
+  const tot=list=>{const s={tot:0,sj:0,n:0};list.forEach(h=>{s.tot+=H[h].tot;s.sj+=H[h].sj;s.n+=H[h].n});const act=list.filter(h=>H[h].tot).length;return `<tr class="tot"><td>Total ${list.length} (${act} au travail)</td><td>${stH(s.tot)}</td><td>${stH(s.sj)}</td><td>${s.n}</td><td></td><td></td><td>${stH(act?s.tot/nDays/act:0)} / cheval</td><td>${stH(act?s.tot/weeks/act:0)} / cheval</td><td></td><td>${String(Math.round(list.reduce((t,h)=>t+(H[h].cps||0),0)*10)/10).replace(".",",")}</td><td>${stM(list.reduce((t,h)=>t+(H[h].chf||0),0))}</td><td>${stM(list.reduce((t,h)=>t+(H[h].att||0),0))}</td><td>${(()=>{const c=list.reduce((t,h)=>t+(H[h].chf||0),0),m=list.reduce((t,h)=>t+(H[h].chf?(H[h].totm||0):0),0);return stM(m?c/(m/60):0)})()}</td></tr>`};
+  let body="";groups.forEach(([t,list])=>{if(!list.length)return;body+=`<tr class="sec"><td colspan="13">${t}</td></tr>`+sorted(list).map(row).join("")+tot(list)});
   modal.innerHTML=`<div class="panel" style="max-width:min(1100px,96vw);width:96vw" role="dialog" aria-modal="true" aria-labelledby="stT">
    <h2 id="stT">Statistiques d'utilisation des chevaux</h2>
    <p class="ctx">Calculé sur les inscriptions du planning (cours et événements), sans les cavaliers annulés ni les chevaux privés. « Moy. / jour » divise par tous les jours de la période (${nDays}). Les cours interentreprises (CIE) ne sont pas comptés.</p>
    <p class="ctx" style="margin-top:-4px">💰 <b>Argent</b> : vrais montants du site (tarif payé par le cavalier, sans les majorations Benoit/Mélody), relevés chaque soir dans « Rendement chevaux.xlsx » ${rdFirst?`· disponibles du ${fmt(parse(rdFirst))} au ${fmt(parse(rdLast))} · <b>${rdDays} jour(s)</b> de cette période ont des montants`:"· aucun montant importé pour l'instant"}. « CHF / heure » = CHF encaissés ÷ heures de travail de ces jours-là. <button class="btn" id="stImp" type="button" style="padding:2px 10px;font-size:13px">Importer Rendement chevaux.xlsx</button><input type="file" id="stImpF" accept=".xlsx" hidden></p>
    <div class="strow">
-    <div class="field"><label for="stM">Période</label><select id="stM">${[["jour","Jour"],["semaine","Semaine"],["mois","Mois"],["annee","Année"],["perso","Dates choisies"]].map(([v,t])=>`<option value="${v}"${STQ.mode===v?" selected":""}>${t}</option>`).join("")}</select></div>
-    ${STQ.mode==="perso"?`<div class="field"><label for="stF">Du</label><input type="date" id="stF" value="${ds(a)}"></div><div class="field"><label for="stTo">Au</label><input type="date" id="stTo" value="${ds(b)}"></div>`:`${pick}<button class="btn" id="stP" type="button" title="${PER[0]}" aria-label="${PER[0]}">◀</button><button class="btn" id="stN" type="button" title="${PER[1]}" aria-label="${PER[1]}">▶</button>`}
+    <div class="field"><label for="stM">Période</label><select id="stM">${[["facture","Jours déjà facturés"],["jour","Jour"],["semaine","Semaine"],["mois","Mois"],["annee","Année"],["perso","Dates choisies"]].map(([v,t])=>`<option value="${v}"${STQ.mode===v?" selected":""}>${t}</option>`).join("")}</select></div>
+    ${STQ.mode==="perso"?`<div class="field"><label for="stF">Du</label><input type="date" id="stF" value="${ds(a)}"></div><div class="field"><label for="stTo">Au</label><input type="date" id="stTo" value="${ds(b)}"></div>`:STQ.mode==="facture"?`<div class="field"><label>Période facturée</label><div style="padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#eef5f0;font-weight:600;white-space:nowrap">du ${fmt(a)} au ${fmt(b)}</div></div><p class="sub" style="margin:0 0 6px;align-self:end;max-width:340px">Du premier jour au dernier jour dont la facturation du soir a été faite (cours débités ou en attente de paiement).</p>`:`${pick}<button class="btn" id="stP" type="button" title="${PER[0]}" aria-label="${PER[0]}">◀</button><button class="btn" id="stN" type="button" title="${PER[1]}" aria-label="${PER[1]}">▶</button>`}
     <div class="field"><label for="stG">Afficher</label><select id="stG">${[["tous","Tous"],["poneys","Poneys"],["chevaux","Chevaux"]].map(([v,t])=>`<option value="${v}"${STQ.grp===v?" selected":""}>${t}</option>`).join("")}</select></div>
    </div>
    <h3 style="margin:12px 0 6px">${esc(lbl)}</h3>
    ${(()=>{const c=T.c,w=T.w,cp=T.cp;
-     return `<div class="sttotm"><span>💰 Total de la période (tous les chevaux et poneys)</span><b>${stM(c)}</b><span>encaissés</span>${w?`<b class="w">${stM(w)}</b><span>en attente</span>`:""}${cp?`<span>· ${String(cp).replace(".",",")} coupons</span>`:""}${rdDays&&rdDays<nDays?`<small>montants disponibles pour ${rdDays} jour${rdDays>1?"s":""} sur ${nDays}</small>`:""}${!rdDays?`<small>aucun montant pour cette période (données depuis le 01.12.2026)</small>`:""}</div>`})()}
+     return `<div class="sttotm"><span>💰 Total de la période (tous les chevaux et poneys)</span><b>${stM(c)}</b><span>encaissés</span>${w?`<b class="w">${stM(w)}</b><span>en attente</span>`:""}${cp?`<span>·</span><b>${String(Math.round(cp*10)/10).replace(".",",")}</b><span>coupons encaissés</span>`:""}${rdDays&&rdDays<nDays?`<small>montants disponibles pour ${rdDays} jour${rdDays>1?"s":""} sur ${nDays}</small>`:""}${!rdDays?`<small>aucun montant pour cette période (données depuis le 01.12.2026)</small>`:""}</div>`})()}
    <div style="overflow:auto;max-height:58vh"><table class="sttab"><thead><tr>${cols.map(([k,t])=>`<th data-k="${k}" title="Trier">${t}${STQ.sort===k?" ▾":""}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>
    <div class="actions"><div class="r"><button class="btn" id="stClose" type="button">Fermer</button><button class="btn primary" id="stX" type="button">Télécharger (Excel)</button></div></div></div>`;
   modal.hidden=false;const g=id=>document.getElementById(id);
@@ -1417,12 +1418,12 @@ function openStats(){rdtLoad();const R=stCompute();const {a,b,nDays,H,rdDays,rdF
   g("stClose").onclick=close;
   g("stX").onclick=async e=>{const btn=e.currentTarget;btn.disabled=true;btn.textContent="Préparation…";
    try{const ExcelJS=await loadExcel();const wb=new ExcelJS.Workbook();const ws=wb.addWorksheet("Statistiques");
-    ws.columns=[{width:22},{width:12},{width:12},{width:10},{width:16},{width:20},{width:12},{width:16},{width:15},{width:15},{width:15},{width:13}];
+    ws.columns=[{width:22},{width:12},{width:12},{width:10},{width:16},{width:20},{width:12},{width:16},{width:15},{width:15},{width:15},{width:15},{width:13}];
     ws.addRow(["Utilisation des chevaux – "+lbl]).font={bold:true,size:14};ws.addRow([]);
     const hr=ws.addRow(cols.map(c=>c[1]));hr.font={bold:true};
     const asH=m=>m/1440;
     groups.forEach(([t,list])=>{if(!list.length)return;const r=ws.addRow([t]);r.font={bold:true};
-     sorted(list).forEach(h=>{const r=ws.addRow([h,asH(H[h].tot),asH(H[h].sj),H[h].n,H[h].days,asH(val(h,"pj")),asH(val(h,"pd")),asH(val(h,"pw")),asH(H[h].max),val(h,"chf"),val(h,"att"),val(h,"ph")]);[2,3,6,7,8,9].forEach(i=>r.getCell(i).numFmt="[h]:mm");[10,11,12].forEach(i=>r.getCell(i).numFmt="#,##0.00")})});
+     sorted(list).forEach(h=>{const r=ws.addRow([h,asH(H[h].tot),asH(H[h].sj),H[h].n,H[h].days,asH(val(h,"pj")),asH(val(h,"pd")),asH(val(h,"pw")),asH(H[h].max),val(h,"cps"),val(h,"chf"),val(h,"att"),val(h,"ph")]);[2,3,6,7,8,9].forEach(i=>r.getCell(i).numFmt="[h]:mm");[11,12,13].forEach(i=>r.getCell(i).numFmt="#,##0.00")})});
     const buf=await wb.xlsx.writeBuffer();const name="statistiques-chevaux-"+ds(a)+"_"+ds(b)+".xlsx";
     await window.localDL.save({filename:name,data:new Blob([buf])});toast(name+" enregistré")}
    catch(err){toast("Le fichier n'a pas pu être créé")}
